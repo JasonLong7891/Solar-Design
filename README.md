@@ -44,8 +44,9 @@ After a code change, rebuild with `docker compose up -d --build`.
 
 - Daily energy = watts x how many x hours a day, for every appliance.
 - Panels (kW) = daily energy / (the city's peak sun hours x 0.8 for heat, dust and wiring losses), rounded up to whole panels. There is no minimum size: a small home gets a small system.
-- Inverter = enough for everything that can run at once plus 25%, and the start-up surge of motors and non-inverter ACs; matched to the panel size for on-grid and hybrid.
-- Battery = appliances kept on during load shedding x backup hours / 0.9 (hybrid); night use (off-grid).
+- Inverter = enough for everything that can run at once plus 25%, and the start-up surge of motors and non-inverter ACs; matched to the panel size for on-grid and hybrid. Above 30 kW, identical inverters work together (for example 2 x 20 kW).
+- Battery = each appliance ticked for backup x the backup hours, or x its own daily hours if shorter, / 0.86 for losses (hybrid); night use (off-grid). It's rounded up to whole battery units (5 kWh by default), and the savings count the battery actually installed.
+- The calculator, the saved link and the quote use the same limits (20,000 W and 100 of each appliance, 11 day and 13 night hours, grid price up to Rs 200), so they always show the same numbers.
 - Savings = units used at home x your grid price + units exported x the net billing rate.
 - Monthly plan = down payment (30% by default), then the rest plus a one-year charge at the set interest rate (12%, the State Bank policy rate in December 2026), split into 12 payments.
 - Roof space = panels x about 32 sq ft. Usable roof is about 80% of a flat roof, 45% of a sloped one and 70% of a tin shed; a raised structure frees more.

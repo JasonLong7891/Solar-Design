@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_DESIGN, DEFAULT_RATES, cleanRates, decodeDesign, encodeDesign, hasLoad, missingLoad, preset, quote, size } from "../lib/solar";
+import { DEFAULT_DESIGN, DEFAULT_RATES, LIMITS, cleanRates, decodeDesign, encodeDesign, hasLoad, missingLoad, preset, quote, size } from "../lib/solar";
 
 describe("solar sizing", () => {
   it("sizes the starter home sensibly", () => {
@@ -80,6 +80,50 @@ describe("empty designs", () => {
     expect(twoWashers.panels).toBeGreaterThan(s.panels);
     expect(quote(washer).notes.join(" ")).toMatch(/cost the same at any size/);
     expect(quote(DEFAULT_DESIGN).notes.join(" ")).not.toMatch(/cost the same at any size/);
+  });
+});
+
+describe("every input counts", () => {
+  const home = () => [
+    { ...preset("fan"), qty: 4, dayHours: 8, nightHours: 8, backup: true },
+    { ...preset("fridge"), qty: 1, dayHours: 11, nightHours: 13, backup: true },
+    { ...preset("washer"), qty: 1, dayHours: 2, nightHours: 0, backup: false },
+  ];
+  const d = { ...DEFAULT_DESIGN, appliances: home() };
+
+  it("adds a washing machine or water motor on backup to the battery, for as long as it runs", () => {
+    const on = { ...d, appliances: d.appliances.map((a) => (a.key === "washer" ? { ...a, backup: true } : a)) };
+    expect(size(on).batteryNeedKwh).toBeGreaterThan(size(d).batteryNeedKwh);
+    // 500 W for its 2 hours, not for all 4 backup hours
+    expect(size(on).batteryNeedKwh - size(d).batteryNeedKwh).toBeCloseTo(1000 / 1000 / (0.9 * 0.95), 0);
+    expect(size({ ...d, appliances: [{ ...preset("washer"), qty: 1, dayHours: 2, nightHours: 0, backup: true }] }).notes.join(" ")).not.toMatch(/No appliance is ticked/);
+  });
+
+  it("installs whole battery units, charges for them and counts them in the savings", () => {
+    const s = size(d);
+    expect(s.batteryNeedKwh).toBe(2.2);
+    expect(s.batteryKwh).toBe(5);
+    const q = quote(d);
+    const bat = q.lines.find((l) => l.kind === "battery")!;
+    expect(bat.qty * DEFAULT_RATES.batteryModuleKwh).toBe(s.batteryKwh);
+    expect(q.notes.join(" ")).toMatch(/you get 5 kWh for the 2.2 kWh you need/);
+  });
+
+  it("uses inverters in parallel above 30 kW instead of stopping at 30", () => {
+    const acs = (n: number) => ({ ...DEFAULT_DESIGN, appliances: [{ ...preset("ac15"), qty: n, dayHours: 8, nightHours: 8, backup: false }] });
+    const a = size(acs(20)), b = size(acs(30));
+    expect(a.inverterKw).toBeGreaterThan(30);
+    expect(b.inverterKw).toBeGreaterThan(a.inverterKw);
+    expect(a.inverterCount * a.inverterEachKw).toBe(a.inverterKw);
+    expect(quote(acs(20)).lines.find((l) => l.kind === "inverter")!.qty).toBe(a.inverterCount);
+  });
+
+  it("gives the same numbers from the calculator and from the saved link", () => {
+    const wild = { ...DEFAULT_DESIGN, gridPrice: 0, buybackPrice: 150, appliances: [{ ...preset("motor1"), watts: 25_000, qty: 150, dayHours: 20, nightHours: 20, backup: false }] };
+    const back = decodeDesign(encodeDesign(wild))!;
+    expect(quote(back).total).toBe(quote(wild).total);
+    expect(size(back).monthlySaving).toBe(size(wild).monthlySaving);
+    expect(size(wild).dailyKwh).toBe((LIMITS.watts * LIMITS.qty * (LIMITS.dayHours + LIMITS.nightHours)) / 1000);
   });
 });
 

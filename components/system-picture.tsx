@@ -1,4 +1,4 @@
-import type { DesignInput, MountType, Sizing } from "@/lib/solar";
+import { inverterText, type DesignInput, type MountType, type Sizing } from "@/lib/solar";
 
 /**
  * A picture of the customer's own system: the house, the panels on the roof (one drawn per panel), the inverter,
@@ -176,7 +176,7 @@ export function SystemPicture({ design, sizing: s, mount }: { design: DesignInpu
           <g key={k} transform={`translate(${x} ${y})`}>
             <Appliance kind={k} />
             <text x="32" y="80" textAnchor="middle" fontSize="15" fontWeight="700" fill={INK}>{g.qty > 1 ? `${g.qty} ${LABEL[k][1]}` : `1 ${LABEL[k][0]}`}</text>
-            {g.backup && type !== "on-grid" && <g transform="translate(54 -6)"><rect width="18" height="11" rx="2" fill="#16a34a" /><rect x="18" y="3" width="3" height="5" fill="#16a34a" /><title>Runs on battery during load shedding</title></g>}
+            {(type === "off-grid" || (type === "hybrid" && g.backup)) && <g transform="translate(54 -6)"><rect width="18" height="11" rx="2" fill="#16a34a" /><rect x="18" y="3" width="3" height="5" fill="#16a34a" /><title>Runs on battery during load shedding</title></g>}
           </g>
         );
       })}
@@ -190,8 +190,8 @@ export function SystemPicture({ design, sizing: s, mount }: { design: DesignInpu
         <rect x={inv.x + 12} y={inv.y + 22} width="30" height="18" rx="2" fill="#0f172a" /><rect x={inv.x + 15} y={inv.y + 25} width="24" height="12" fill="#22d3ee" opacity=".8" />
         <circle cx={inv.x + 18} cy={inv.y + 56} r="3" fill="#22c55e" /><circle cx={inv.x + 28} cy={inv.y + 56} r="3" fill="#f59e0b" />
         <path d={`M${inv.x + 54} ${inv.y - 16} a10 10 0 0 1 16 0 M${inv.x + 50} ${inv.y - 22} a16 16 0 0 1 24 0`} fill="none" stroke="#22c55e" strokeWidth="3" strokeLinecap="round"><title>App monitoring over Wi-Fi</title></path>
-        <text x={inv.x + inv.w / 2} y={inv.y + inv.h + 22} textAnchor="middle" fontSize="16" fontWeight="800" fill={INK}>{s.inverterKw} kW</text>
-        <text x={inv.x + inv.w / 2} y={inv.y + inv.h + 40} textAnchor="middle" fontSize="13" fill="#334155">{type} inverter</text>
+        <text x={inv.x + inv.w / 2} y={inv.y + inv.h + 22} textAnchor="middle" fontSize="16" fontWeight="800" fill={INK} paintOrder="stroke" stroke="#e0f2fe" strokeWidth="5">{inverterText(s)}</text>
+        <text x={inv.x + inv.w / 2} y={inv.y + inv.h + 40} textAnchor="middle" fontSize="13" fill="#334155" paintOrder="stroke" stroke="#e0f2fe" strokeWidth="5">{type} inverter</text>
       </g>
 
       {/* battery */}

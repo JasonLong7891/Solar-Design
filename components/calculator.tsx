@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { AlertTriangle, ArrowRight, BatteryCharging, CalendarClock, CheckCircle2, ClipboardCheck, Cpu, Image as ImageIcon, Info, LayoutGrid, LocateFixed, Minus, Network, Plus, Receipt, SlidersHorizontal, Sun, Trash2, XCircle, Zap } from "lucide-react";
-import { APPLIANCE_PRESETS, CITIES, DEFAULT_DESIGN, DEFAULT_SITE, encodeDesign, missingLoad, nearestCity, parseLocation, quote, rs, type Appliance, type DesignInput, type SiteInput, type SolarRates, type SystemType } from "@/lib/solar";
+import { APPLIANCE_PRESETS, CITIES, DEFAULT_DESIGN, DEFAULT_SITE, LIMITS, encodeDesign, inverterText, missingLoad, nearestCity, parseLocation, quote, rs, type Appliance, type DesignInput, type SiteInput, type SolarRates, type SystemType } from "@/lib/solar";
 import { checkSite, type CheckStatus } from "@/lib/site-check";
 import { SystemPicture } from "./system-picture";
 import { WiringDiagram } from "./wiring-diagram";
@@ -82,7 +82,7 @@ export function Calculator({ initial, rates }: { initial: DesignInput; rates: So
   const addRow = (key: string) => {
     if (!key) return;
     const p = key === "custom" ? { key: `custom-${Date.now()}`, name: "My appliance", watts: 100 } : APPLIANCE_PRESETS.find((a) => a.key === key)!;
-    setD((x) => ({ ...x, appliances: [...x.appliances, { ...p, qty: 1, dayHours: 4, nightHours: 2, backup: false }] }));
+    setD((x) => (x.appliances.length >= LIMITS.appliances ? x : { ...x, appliances: [...x.appliances, { ...p, qty: 1, dayHours: 4, nightHours: 2, backup: false }] }));
     setAdding("");
   };
   const useBill = () => {
@@ -93,7 +93,8 @@ export function Calculator({ initial, rates }: { initial: DesignInput; rates: So
     const watts = Math.round((n * 1000) / 30 / 24);
     patch({ appliances: [{ key: "bill", name: `Average use from bill (${n} units/month)`, watts, qty: 1, dayHours: 11, nightHours: 13, backup: false }] });
   };
-  const hasBackup = d.type !== "on-grid";
+  // Only a hybrid system picks which appliances stay on: on-grid has no battery, off-grid runs everything from it.
+  const hasBackup = d.type === "hybrid";
 
   return (
     <>
@@ -121,6 +122,8 @@ export function Calculator({ initial, rates }: { initial: DesignInput; rates: So
               </div>
             </div>
           </div>
+          {d.type === "off-grid" && <p className="mt-4 rounded-xl bg-gray-50 p-3 text-sm text-gray-700"><BatteryCharging className="mr-1.5 inline size-4 text-yellow-600" />Off-grid: everything runs from the panels and the battery, day and night. The battery is sized for your night use.</p>}
+          {d.type === "on-grid" && <p className="mt-4 rounded-xl bg-gray-50 p-3 text-sm text-gray-700"><Info className="mr-1.5 inline size-4 text-gray-400" />On-grid has no battery, so it switches off during load shedding.</p>}
           {d.type === "hybrid" && (
             <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl bg-gray-50 p-3 text-sm">
               <BatteryCharging className="size-4 text-yellow-600" />
@@ -132,9 +135,9 @@ export function Calculator({ initial, rates }: { initial: DesignInput; rates: So
           <button type="button" onClick={() => setAdvanced((v) => !v)} className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-yellow-700 hover:text-yellow-800"><SlidersHorizontal className="size-3.5" />{advanced ? "Hide" : "Change"} electricity prices</button>
           {advanced && (
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <div><label className="label" htmlFor="grid">Your grid price per unit (Rs, with taxes)</label><input id="grid" className="input" inputMode="decimal" value={d.gridPrice} onChange={(e) => patch({ gridPrice: Number(e.target.value) || 0 })} /></div>
-              <div><label className="label" htmlFor="buy">Net billing rate for exported units (Rs)</label><input id="buy" className="input" inputMode="decimal" value={d.buybackPrice} onChange={(e) => patch({ buybackPrice: Number(e.target.value) || 0 })} /></div>
-              <p className="text-xs text-gray-500 sm:col-span-2">New connections are paid about Rs 8 to 11 per exported unit under NEPRA's 2026 net billing rules. <Link href="/blog/net-metering-ends-net-billing-2026" className="font-semibold text-yellow-700">What changed?</Link></p>
+              <div><label className="label" htmlFor="grid">Your grid price per unit (Rs, with taxes)</label><input id="grid" className="input" inputMode="decimal" value={d.gridPrice} onChange={(e) => patch({ gridPrice: Math.min(LIMITS.gridPrice, Math.max(0, Number(e.target.value) || 0)) })} /></div>
+              {d.type !== "off-grid" && <div><label className="label" htmlFor="buy">Net billing rate for exported units (Rs)</label><input id="buy" className="input" inputMode="decimal" value={d.buybackPrice} onChange={(e) => patch({ buybackPrice: Math.min(LIMITS.buybackPrice, Math.max(0, Number(e.target.value) || 0)) })} /></div>}
+              {d.type !== "off-grid" && <p className="text-xs text-gray-500 sm:col-span-2">New connections are paid about Rs 8 to 11 per exported unit under NEPRA's 2026 net billing rules. <Link href="/blog/net-metering-ends-net-billing-2026" className="font-semibold text-yellow-700">What changed?</Link></p>}
             </div>
           )}
         </section>
@@ -159,7 +162,7 @@ export function Calculator({ initial, rates }: { initial: DesignInput; rates: So
                   <button type="button" onClick={() => removeRow(i)} className="grid size-8 place-items-center rounded-lg text-gray-400 hover:bg-red-50 hover:text-red-600" aria-label={`Remove ${a.name}`}><Trash2 className="size-4" /></button>
                 </div>
                 <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 text-xs text-gray-500">
-                  <label className="flex flex-col gap-1">Watts<input value={a.watts} onChange={(e) => setRow(i, { watts: Math.max(0, Number(e.target.value) || 0) })} inputMode="numeric" className="num h-8 w-24 rounded-md border border-gray-200 px-2 text-sm text-gray-900 outline-none focus:border-yellow-500" /></label>
+                  <label className="flex flex-col gap-1">Watts<input value={a.watts} onChange={(e) => setRow(i, { watts: Math.min(LIMITS.watts, Math.max(0, Number(e.target.value) || 0)) })} inputMode="numeric" className="num h-8 w-24 rounded-md border border-gray-200 px-2 text-sm text-gray-900 outline-none focus:border-yellow-500" /></label>
                   <span className="flex flex-col gap-1">How many<Stepper label={`${a.name} quantity`} value={a.qty} max={100} onChange={(v) => setRow(i, { qty: Math.round(v) })} /></span>
                   <span className="flex flex-col gap-1">Day hours<Stepper label={`${a.name} day hours`} value={a.dayHours} max={11} step={0.5} onChange={(v) => setRow(i, { dayHours: v })} /></span>
                   <span className="flex flex-col gap-1">Night hours<Stepper label={`${a.name} night hours`} value={a.nightHours} max={13} step={0.5} onChange={(v) => setRow(i, { nightHours: v })} /></span>
@@ -175,7 +178,7 @@ export function Calculator({ initial, rates }: { initial: DesignInput; rates: So
                 {d.appliances.map((a, i) => (
                   <tr key={`${a.key}-${i}`} className="align-middle">
                     <td className="td"><input value={a.name} onChange={(e) => setRow(i, { name: e.target.value })} className="w-44 rounded-md bg-transparent px-1 py-1 font-medium text-gray-900 outline-none hover:bg-gray-50 focus:bg-white focus:ring-2 focus:ring-yellow-200" aria-label="Appliance name" /></td>
-                    <td className="td"><input value={a.watts} onChange={(e) => setRow(i, { watts: Math.max(0, Number(e.target.value) || 0) })} inputMode="numeric" className="num w-20 rounded-md border border-gray-200 px-2 py-1 text-sm outline-none focus:border-yellow-500" aria-label={`${a.name} watts`} /></td>
+                    <td className="td"><input value={a.watts} onChange={(e) => setRow(i, { watts: Math.min(LIMITS.watts, Math.max(0, Number(e.target.value) || 0)) })} inputMode="numeric" className="num w-20 rounded-md border border-gray-200 px-2 py-1 text-sm outline-none focus:border-yellow-500" aria-label={`${a.name} watts`} /></td>
                     <td className="td"><Stepper label={`${a.name} quantity`} value={a.qty} max={100} onChange={(v) => setRow(i, { qty: Math.round(v) })} /></td>
                     <td className="td"><Stepper label={`${a.name} day hours`} value={a.dayHours} max={11} step={0.5} onChange={(v) => setRow(i, { dayHours: v })} /></td>
                     <td className="td"><Stepper label={`${a.name} night hours`} value={a.nightHours} max={13} step={0.5} onChange={(v) => setRow(i, { nightHours: v })} /></td>
@@ -302,8 +305,8 @@ export function Calculator({ initial, rates }: { initial: DesignInput; rates: So
           <dl className="grid grid-cols-2 gap-px bg-gray-100 text-sm">
             {([
               [Sun, "Panels", `${s.panels} x ${s.panelW} W`],
-              [Cpu, "Inverter", `${s.inverterKw} kW ${d.type}`],
-              [BatteryCharging, "Battery", s.batteryKwh ? `${s.batteryKwh} kWh lithium` : "None"],
+              [Cpu, "Inverter", `${inverterText(s)} ${d.type}`],
+              [BatteryCharging, "Battery", s.batteryKwh ? `${s.batteryKwh} kWh lithium${s.batteryKwh !== s.batteryNeedKwh ? ` (needs ${s.batteryNeedKwh})` : ""}` : "None"],
               [LayoutGrid, "Roof space", `about ${s.roofSqft} sq ft`],
               [Zap, "You use", `${s.dailyKwh} units/day`],
               [Sun, "It makes", `${s.monthlyGeneration} units/month`],

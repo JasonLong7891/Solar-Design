@@ -95,6 +95,25 @@ export const BATTERY_DOD = 0.9;
 export const INVERTER_EFF = 0.95;
 export const DEFAULT_PANEL_W = 585;
 export const SQFT_PER_PANEL = 32; // a 585 W panel is about 2.6 m2, plus walking space
+
+/** The same limits everywhere: the calculator, the saved link and the sizing, so they always give the same numbers. */
+export const LIMITS = { watts: 20_000, qty: 100, dayHours: 11, nightHours: 13, backupHours: 24, gridPrice: 200, buybackPrice: 100, appliances: 60 } as const;
+const clamp = (x: number, lo: number, hi: number) => (Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : lo);
+
+/** A design with every number inside LIMITS. */
+export function cleanDesign(d: DesignInput): DesignInput {
+  return {
+    ...d,
+    appliances: d.appliances.slice(0, LIMITS.appliances).map((a) => ({
+      ...a, watts: clamp(a.watts, 0, LIMITS.watts), qty: Math.round(clamp(a.qty, 0, LIMITS.qty)),
+      dayHours: clamp(a.dayHours, 0, LIMITS.dayHours), nightHours: clamp(a.nightHours, 0, LIMITS.nightHours),
+    })),
+    backupHours: clamp(d.backupHours, 0, LIMITS.backupHours), gridPrice: clamp(d.gridPrice, 0, LIMITS.gridPrice), buybackPrice: clamp(d.buybackPrice, 0, LIMITS.buybackPrice),
+  };
+}
+
+/** "15 kW", or "2 x 25 kW" when inverters run in parallel. */
+export const inverterText = (s: Pick<Sizing, "inverterCount" | "inverterEachKw" | "inverterKw">) => (s.inverterCount > 1 ? `${s.inverterCount} x ${s.inverterEachKw} kW` : `${s.inverterKw} kW`);
 const INVERTER_SIZES = [1, 1.5, 2, 3, 3.6, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30];
 
 /** Typical average running watts (fridges and inverter ACs cycle, so they draw less than the label's maximum). */
@@ -155,8 +174,12 @@ export interface Sizing {
   panelW: number;
   panels: number;
   pvKw: number;
-  inverterKw: number;
-  batteryKwh: number;
+  inverterKw: number; // total
+  inverterCount: number; // inverters in parallel, for big systems
+  inverterEachKw: number;
+  batteryKwh: number; // what gets installed: whole battery units
+  batteryNeedKwh: number; // what the backup or the night actually needs
+  batteryModules: number;
   roofSqft: number;
   monthlyGeneration: number;
   selfUsedUnits: number;
@@ -180,9 +203,10 @@ export function missingLoad(input: DesignInput): string | null {
     : "Add your appliances, or enter the units from your bill, to see your system.";
 }
 
-export function size(input: DesignInput, panelW = DEFAULT_PANEL_W): Sizing {
+export function size(raw: DesignInput, panelW = DEFAULT_PANEL_W, batteryModuleKwh = 5): Sizing {
+  const input = cleanDesign(raw);
   const list = input.appliances.filter((a) => a.qty > 0 && a.watts > 0);
-  const wh = (a: Appliance, h: number) => a.watts * a.qty * Math.min(24, Math.max(0, h));
+  const wh = (a: Appliance, h: number) => a.watts * a.qty * h;
   const dayKwh = list.reduce((s, a) => s + wh(a, a.dayHours), 0) / 1000;
   const nightKwh = list.reduce((s, a) => s + wh(a, a.nightHours), 0) / 1000;
   const dailyKwh = dayKwh + nightKwh;
@@ -192,7 +216,11 @@ export function size(input: DesignInput, panelW = DEFAULT_PANEL_W): Sizing {
   const runningW = steady + (bursts.length ? Math.max(...bursts) : 0);
   const surgeW = runningW + Math.max(0, ...list.map((a) => (Math.max(1, a.surge ?? 1) - 1) * a.watts));
   const backupList = list.filter((a) => a.backup);
-  const backupW = backupList.filter((a) => !a.intermittent).reduce((s, a) => s + a.watts * a.qty, 0);
+  const backupBursts = backupList.filter((a) => a.intermittent).map((a) => a.watts);
+  const backupW = backupList.filter((a) => !a.intermittent).reduce((s, a) => s + a.watts * a.qty, 0) + (backupBursts.length ? Math.max(...backupBursts) : 0);
+  // Energy to keep the ticked appliances going through load shedding: each one for the backup hours,
+  // or for as long as it runs in a day if that's shorter (a water motor runs 1 hour, not all 4).
+  const backupWh = backupList.reduce((s, a) => s + a.watts * a.qty * Math.min(input.backupHours, a.dayHours + a.nightHours), 0);
 
   const psh = CITIES.find((c) => c.name === input.city)?.psh ?? 4.8;
   const notes: string[] = [];
@@ -207,20 +235,35 @@ export function size(input: DesignInput, panelW = DEFAULT_PANEL_W): Sizing {
 
   const forLoad = (runningW * 1.25) / 1000;
   const forPanels = input.type === "off-grid" ? 0 : pvKw / 1.3;
-  let inverterKw = INVERTER_SIZES.find((s) => s >= Math.max(forLoad, forPanels)) ?? INVERTER_SIZES[INVERTER_SIZES.length - 1];
-  if (surgeW / 1000 > inverterKw * 2) {
-    inverterKw = INVERTER_SIZES.find((s) => s * 2 >= surgeW / 1000) ?? inverterKw;
+  // Above the biggest single inverter, identical inverters run in parallel.
+  const maxInv = INVERTER_SIZES[INVERTER_SIZES.length - 1];
+  const pick = (kw: number) => {
+    const count = Math.max(1, Math.ceil(kw / maxInv));
+    return { count, each: INVERTER_SIZES.find((x) => x >= kw / count) ?? maxInv };
+  };
+  let inv = pick(Math.max(forLoad, forPanels));
+  if (surgeW / 1000 > inv.count * inv.each * 2) {
+    inv = pick(surgeW / 1000 / 2);
     notes.push("The inverter is one size up to handle the start-up surge of your motor or non-inverter AC.");
   }
+  const inverterKw = round(inv.count * inv.each, 1);
+  if (inv.count > 1) notes.push(`This needs ${inv.count} inverters of ${inv.each} kW working together.`);
+  if (pvKw > 25) notes.push("Above 25 kW a NEPRA fee applies and we design it as a commercial plant. See our industrial solutions.");
 
-  let batteryKwh = 0;
+  let storeKwh = 0;
   if (input.type === "hybrid") {
-    batteryKwh = (backupW * Math.max(0, input.backupHours)) / 1000 / (BATTERY_DOD * INVERTER_EFF);
-    if (!backupW) notes.push("No appliance is ticked to run during load shedding, so no battery is included.");
+    storeKwh = backupWh / 1000 / (BATTERY_DOD * INVERTER_EFF);
+    if (!backupList.length) notes.push("No appliance is ticked to run during load shedding, so no battery is included.");
+    else if (!input.backupHours) notes.push("Backup hours are set to 0, so no battery is included.");
   } else if (input.type === "off-grid") {
-    batteryKwh = nightKwh / (BATTERY_DOD * INVERTER_EFF);
+    storeKwh = nightKwh / (BATTERY_DOD * INVERTER_EFF);
   }
-  batteryKwh = round(batteryKwh, 1);
+  const batteryNeedKwh = round(storeKwh, 1);
+  // Batteries come in whole units, so the battery installed is the need rounded up to whole units.
+  const module = Math.max(1, batteryModuleKwh);
+  const batteryModules = batteryNeedKwh > 0 ? Math.ceil(batteryNeedKwh / module) : 0;
+  const batteryKwh = round(batteryModules * module, 1);
+  if (batteryModules && batteryKwh - batteryNeedKwh >= 1) notes.push(`Batteries come in ${module} kWh units, so you get ${batteryKwh} kWh for the ${batteryNeedKwh} kWh you need. The extra covers longer load shedding.`);
 
   const monthlyGeneration = Math.round(pvKw * psh * PERFORMANCE_RATIO * 30);
   // Units used straight from the panels or the battery; the rest are exported (on-grid and hybrid only).
@@ -234,7 +277,8 @@ export function size(input: DesignInput, panelW = DEFAULT_PANEL_W): Sizing {
 
   return {
     dailyKwh: round(dailyKwh, 1), dayKwh: round(dayKwh, 1), nightKwh: round(nightKwh, 1), monthlyUnits: Math.round(dailyKwh * 30),
-    runningW: Math.round(runningW), surgeW: Math.round(surgeW), backupW: Math.round(backupW), psh, panelW, panels, pvKw, inverterKw, batteryKwh,
+    runningW: Math.round(runningW), surgeW: Math.round(surgeW), backupW: Math.round(backupW), psh, panelW, panels, pvKw,
+    inverterKw, inverterCount: inv.count, inverterEachKw: inv.each, batteryKwh, batteryNeedKwh, batteryModules,
     roofSqft: panels * SQFT_PER_PANEL, monthlyGeneration, selfUsedUnits, exportedUnits, monthlySaving, notes,
   };
 }
@@ -354,17 +398,17 @@ export function planFor(total: number, pvKw: number, rates: SolarRates = DEFAULT
   return { months: PLAN_MONTHS, ratePct: rates.interestRatePct, downPct: rates.downPaymentPct, down, financed, serviceCharge, monthly, last: financedTotal - monthly * (PLAN_MONTHS - 1), totalPayable: down + financedTotal };
 }
 
-export function quote(input: DesignInput, rates: SolarRates = DEFAULT_RATES): Quote {
-  const s = size(input);
+export function quote(raw: DesignInput, rates: SolarRates = DEFAULT_RATES): Quote {
+  const input = cleanDesign(raw);
+  const s = size(input, DEFAULT_PANEL_W, rates.batteryModuleKwh);
   const lines: QuoteLine[] = [];
   const add = (l: Omit<QuoteLine, "total">) => lines.push({ ...l, total: Math.round(l.qty * l.unitPrice) });
   const typeName = input.type === "on-grid" ? "on-grid" : input.type === "hybrid" ? "hybrid" : "off-grid";
 
   add({ kind: "panels", label: `Tier-1 ${s.panelW} W solar panel (N-type)`, detail: `${s.panels} x ${s.panelW} W = ${s.pvKw} kW`, qty: s.panels, unitPrice: s.panelW * rates.panelPerWatt });
-  add({ kind: "inverter", label: `${s.inverterKw} kW ${typeName} inverter`, qty: 1, unitPrice: Math.round((rates.inverterBase[input.type] + rates.inverterPerKw[input.type] * s.inverterKw) / 500) * 500 });
-  if (s.batteryKwh > 0) {
-    const n = Math.max(1, Math.ceil(s.batteryKwh / rates.batteryModuleKwh));
-    add({ kind: "battery", label: `${rates.batteryModuleKwh} kWh lithium (LiFePO4) battery`, detail: `${n} x ${rates.batteryModuleKwh} kWh for ${s.batteryKwh} kWh`, qty: n, unitPrice: rates.batteryModuleKwh * rates.batteryPerKwh });
+  add({ kind: "inverter", label: `${s.inverterEachKw} kW ${typeName} inverter`, detail: s.inverterCount > 1 ? `${s.inverterCount} working together = ${s.inverterKw} kW` : undefined, qty: s.inverterCount, unitPrice: Math.round((rates.inverterBase[input.type] + rates.inverterPerKw[input.type] * s.inverterEachKw) / 500) * 500 });
+  if (s.batteryModules > 0) {
+    add({ kind: "battery", label: `${rates.batteryModuleKwh} kWh lithium (LiFePO4) battery`, detail: `${s.batteryModules} x ${rates.batteryModuleKwh} kWh = ${s.batteryKwh} kWh, for the ${s.batteryNeedKwh} kWh needed`, qty: s.batteryModules, unitPrice: rates.batteryModuleKwh * rates.batteryPerKwh });
   }
   const equipment = lines.reduce((t, l) => t + l.total, 0);
   const mount = mountFor(input.site);
@@ -404,12 +448,12 @@ export function decodeDesign(s: string | null | undefined): DesignInput | null {
     const v = JSON.parse(json);
     const num = (x: unknown, lo: number, hi: number, dflt: number) => (typeof x === "number" && Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : dflt);
     const type: SystemType = v.t === "on-grid" || v.t === "off-grid" ? v.t : "hybrid";
-    const appliances: Appliance[] = (Array.isArray(v.a) ? v.a : []).slice(0, 60).map((r: unknown[]) => ({
+    const appliances: Appliance[] = (Array.isArray(v.a) ? v.a : []).slice(0, LIMITS.appliances).map((r: unknown[]) => ({
       key: String(r[0] ?? "custom").slice(0, 40), name: String(r[1] ?? "Appliance").slice(0, 60),
-      watts: num(r[2], 0, 20_000, 0), qty: Math.round(num(r[3], 0, 100, 0)), dayHours: num(r[4], 0, 11, 0), nightHours: num(r[5], 0, 13, 0),
+      watts: num(r[2], 0, LIMITS.watts, 0), qty: Math.round(num(r[3], 0, LIMITS.qty, 0)), dayHours: num(r[4], 0, LIMITS.dayHours, 0), nightHours: num(r[5], 0, LIMITS.nightHours, 0),
       surge: num(r[6], 1, 6, 1), intermittent: r[7] === 1, backup: r[8] === 1,
     }));
-    const design: DesignInput = { appliances, city: CITIES.some((c) => c.name === v.c) ? v.c : "Lahore", type, backupHours: num(v.b, 0, 24, 4), gridPrice: num(v.g, 1, 200, 55), buybackPrice: num(v.x, 0, 100, 10) };
+    const design: DesignInput = { appliances, city: CITIES.some((c) => c.name === v.c) ? v.c : "Lahore", type, backupHours: num(v.b, 0, LIMITS.backupHours, 4), gridPrice: num(v.g, 0, LIMITS.gridPrice, 55), buybackPrice: num(v.x, 0, LIMITS.buybackPrice, 10) };
     if (v.s && typeof v.s === "object") {
       const o = v.s as Record<string, unknown>;
       const pick = <T extends string>(x: unknown, ok: readonly T[], d: T): T => (ok.includes(x as T) ? (x as T) : d);

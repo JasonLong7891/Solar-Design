@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, BadgeCheck, BatteryCharging, Calculator, CheckCircle2, ClipboardCheck, Cpu, FileCheck2, Gauge, HardHat, ShieldCheck, Smartphone, Sun, Zap } from "lucide-react";
-import { DEFAULT_DESIGN, encodeDesign, preset, quote, rs, type DesignInput } from "@/lib/solar";
+import { DEFAULT_DESIGN, encodeDesign, inverterText, preset, quote, rs, type DesignInput } from "@/lib/solar";
 import { getRates } from "@/lib/data";
 import { POSTS } from "@/content/posts";
 import { PostCard } from "@/components/post-card";
@@ -56,7 +56,7 @@ export default async function Home() {
             <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Example: {packs[1].who.toLowerCase()}</p>
             <p className="mt-2 text-5xl font-extrabold tracking-tight text-gray-900 num">{packs[1].q.sizing.pvKw}<span className="ml-1 text-2xl">kW</span> <span className="text-lg font-bold text-gray-500">hybrid</span></p>
             <div className="mt-4 grid grid-cols-3 gap-2 text-center text-sm">
-              {([[Sun, `${packs[1].q.sizing.panels} panels`], [Cpu, `${packs[1].q.sizing.inverterKw} kW inverter`], [BatteryCharging, `${packs[1].q.sizing.batteryKwh} kWh battery`]] as const).map(([Icon, t]) => (
+              {([[Sun, `${packs[1].q.sizing.panels} panels`], [Cpu, `${inverterText(packs[1].q.sizing)} inverter`], [BatteryCharging, `${packs[1].q.sizing.batteryKwh} kWh battery`]] as const).map(([Icon, t]) => (
                 <div key={t} className="rounded-xl bg-yellow-50 p-3"><Icon className="mx-auto size-5 text-yellow-600" /><p className="mt-1 font-semibold text-gray-900">{t}</p></div>
               ))}
             </div>
@@ -101,7 +101,7 @@ export default async function Home() {
                 <p className="mt-4 text-4xl font-extrabold text-gray-900 num">{p.q.sizing.pvKw}<span className="ml-1 text-xl">kW</span></p>
                 <ul className="mt-4 space-y-2 text-sm text-gray-700">
                   <li className="flex gap-2"><Sun className="size-4 text-yellow-600" />{p.q.sizing.panels} x {p.q.sizing.panelW} W panels</li>
-                  <li className="flex gap-2"><Cpu className="size-4 text-yellow-600" />{p.q.sizing.inverterKw} kW hybrid inverter</li>
+                  <li className="flex gap-2"><Cpu className="size-4 text-yellow-600" />{inverterText(p.q.sizing)} hybrid inverter</li>
                   <li className="flex gap-2"><BatteryCharging className="size-4 text-yellow-600" />{p.q.sizing.batteryKwh} kWh lithium battery</li>
                   <li className="flex gap-2"><Zap className="size-4 text-yellow-600" />about {p.q.sizing.monthlyGeneration} units a month</li>
                 </ul>

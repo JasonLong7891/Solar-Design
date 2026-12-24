@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { CheckCircle2 } from "lucide-react";
-import { decodeDesign, hasLoad, size } from "@/lib/solar";
+import { decodeDesign, hasLoad, quote } from "@/lib/solar";
+import { getRates } from "@/lib/data";
 import { SurveyForm } from "@/components/survey-form";
 
 export const metadata: Metadata = { title: "Book a free site survey", description: "Our engineer checks your roof, shade and wiring, confirms the design and gives you a final price." };
@@ -9,7 +10,7 @@ export default async function SurveyPage({ searchParams }: { searchParams: Promi
   const { d } = await searchParams;
   const decoded = decodeDesign(d);
   const design = decoded && hasLoad(decoded) ? decoded : null;
-  const s = design ? size(design) : null;
+  const s = design ? quote(design, await getRates()).sizing : null;
   const summary = design && s ? `${s.pvKw} kW ${design.type} system, ${s.panels} panels${s.batteryKwh ? `, ${s.batteryKwh} kWh battery` : ""}` : undefined;
   return (
     <div className="mx-auto grid max-w-6xl gap-10 px-4 py-10 md:grid-cols-[1fr_1.4fr] md:px-6">

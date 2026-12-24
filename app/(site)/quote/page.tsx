@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AlertTriangle, ArrowLeft, BatteryCharging, Cable, CalendarClock, CheckCircle2, ClipboardCheck, Cpu, FileCheck2, HardHat, LayoutGrid, Landmark, Sun, Truck, Wrench, XCircle, type LucideIcon } from "lucide-react";
 import type { QuoteLine } from "@/lib/solar";
-import { decodeDesign, missingLoad, quote, rs } from "@/lib/solar";
+import { decodeDesign, inverterText, missingLoad, quote, rs } from "@/lib/solar";
 import { getRates } from "@/lib/data";
 import { PrintButton } from "@/components/print-button";
 import { SystemPicture } from "@/components/system-picture";
@@ -61,8 +61,8 @@ export default async function QuotePage({ searchParams }: { searchParams: Promis
       <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-4">
         {([
           [Sun, "Panels", `${s.panels} x ${s.panelW} W`, `${s.monthlyGeneration} units a month`],
-          [Cpu, "Inverter", `${s.inverterKw} kW`, design.type],
-          [BatteryCharging, "Battery", s.batteryKwh ? `${s.batteryKwh} kWh` : "None", s.batteryKwh ? `${design.backupHours} h backup for ticked appliances` : "add one with a hybrid system"],
+          [Cpu, "Inverter", inverterText(s), design.type],
+          [BatteryCharging, "Battery", s.batteryKwh ? `${s.batteryKwh} kWh` : "None", s.batteryKwh ? (design.type === "off-grid" ? "sized for your night use" : `${design.backupHours} h backup for ticked appliances`) : design.type === "on-grid" ? "add one with a hybrid system" : "none needed"],
           [LayoutGrid, "Roof space", `${s.roofSqft} sq ft`, "shade-free, facing south is best"],
         ] as const).map(([Icon, k, v, n]) => (
           <div key={k} className="card p-4"><p className="flex items-center gap-1.5 text-xs text-gray-500"><Icon className="size-3.5 text-yellow-600" />{k}</p><p className="mt-1 text-lg font-bold text-gray-900 num">{v}</p><p className="text-xs text-gray-500">{n}</p></div>
@@ -143,7 +143,7 @@ export default async function QuotePage({ searchParams }: { searchParams: Promis
       <details className="card mt-6 p-4 text-sm">
         <summary className="cursor-pointer font-semibold text-gray-900">The appliances this design is based on</summary>
         <ul className="mt-3 grid gap-1 text-gray-600 sm:grid-cols-2">
-          {design.appliances.filter((a) => a.qty > 0).map((a, i) => <li key={i}>{a.qty} x {a.name} ({a.watts} W): {a.dayHours} h day, {a.nightHours} h night{a.backup && design.type !== "on-grid" ? ", on backup" : ""}</li>)}
+          {design.appliances.filter((a) => a.qty > 0).map((a, i) => <li key={i}>{a.qty} x {a.name} ({a.watts} W): {a.dayHours} h day, {a.nightHours} h night{a.backup && design.type === "hybrid" ? ", on backup" : ""}</li>)}
         </ul>
       </details>
 

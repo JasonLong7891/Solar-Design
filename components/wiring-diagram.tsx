@@ -1,4 +1,4 @@
-import type { DesignInput, Sizing } from "@/lib/solar";
+import { inverterText, type DesignInput, type Sizing } from "@/lib/solar";
 
 type Side = "l" | "r" | "t" | "b";
 type Box = { id: string; col: number; row: number; title: string; sub: string; tone: string };
@@ -14,7 +14,7 @@ export function WiringDiagram({ design, sizing: s }: { design: DesignInput; sizi
   const boxes: Box[] = [
     { id: "pv", col: 0, row: 0, title: "Solar panels", sub: `${s.panels} × ${s.panelW} W = ${s.pvKw} kW`, tone: "#1e293b" },
     { id: "dc", col: 1, row: 0, title: "DC protection", sub: "isolator switch + surge", tone: "#0369a1" },
-    { id: "inv", col: 2, row: 0, title: `${s.inverterKw} kW inverter`, sub: `${design.type}, ${three ? "three-phase" : "single-phase"}`, tone: "#ca8a04" },
+    { id: "inv", col: 2, row: 0, title: `${inverterText(s)} inverter`, sub: `${design.type}, ${three ? "three-phase" : "single-phase"}`, tone: "#ca8a04" },
     { id: "ac", col: 3, row: 0, title: "AC protection", sub: "breaker + surge", tone: "#0369a1" },
     { id: "db", col: 3, row: 1, title: "Distribution board", sub: "your existing DB", tone: "#475569" },
     { id: "home", col: 3, row: 2, title: "Your appliances", sub: `up to ${(s.runningW / 1000).toFixed(1)} kW at once`, tone: "#16a34a" },
