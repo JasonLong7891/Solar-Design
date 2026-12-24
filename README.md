@@ -43,7 +43,7 @@ After a code change, rebuild with `docker compose up -d --build`.
 ## How the design is calculated
 
 - Daily energy = watts x how many x hours a day, for every appliance.
-- Panels (kW) = daily energy / (the city's peak sun hours x 0.8 for heat, dust and wiring losses), rounded up to whole panels.
+- Panels (kW) = daily energy / (the city's peak sun hours x 0.8 for heat, dust and wiring losses), rounded up to whole panels. There is no minimum size: a small home gets a small system.
 - Inverter = enough for everything that can run at once plus 25%, and the start-up surge of motors and non-inverter ACs; matched to the panel size for on-grid and hybrid.
 - Battery = appliances kept on during load shedding x backup hours / 0.9 (hybrid); night use (off-grid).
 - Savings = units used at home x your grid price + units exported x the net billing rate.

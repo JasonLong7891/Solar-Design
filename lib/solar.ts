@@ -180,9 +180,6 @@ export function missingLoad(input: DesignInput): string | null {
     : "Add your appliances, or enter the units from your bill, to see your system.";
 }
 
-/** The smallest system we install: 4 panels, or 2 for off-grid. */
-export const MIN_PANELS = { "on-grid": 4, hybrid: 4, "off-grid": 2 } as const;
-
 export function size(input: DesignInput, panelW = DEFAULT_PANEL_W): Sizing {
   const list = input.appliances.filter((a) => a.qty > 0 && a.watts > 0);
   const wh = (a: Appliance, h: number) => a.watts * a.qty * Math.min(24, Math.max(0, h));
@@ -204,9 +201,8 @@ export function size(input: DesignInput, panelW = DEFAULT_PANEL_W): Sizing {
   const need = input.type === "off-grid" ? dayKwh + nightKwh / (BATTERY_DOD * INVERTER_EFF) * 1.0 : dailyKwh;
   const margin = input.type === "off-grid" ? 1.15 : 1;
   const rawKw = (need * margin) / (psh * PERFORMANCE_RATIO);
-  const minPanels = MIN_PANELS[input.type];
-  const panels = Math.max(minPanels, Math.ceil((rawKw * 1000) / panelW));
-  if (dailyKwh > 0 && Math.ceil((rawKw * 1000) / panelW) < minPanels) notes.push(`Your use is small, so this is our smallest system (${minPanels} panels). It makes more than you use.`);
+  // Sized to what the home actually uses, in whole panels.
+  const panels = Math.max(1, Math.ceil((rawKw * 1000) / panelW));
   const pvKw = round((panels * panelW) / 1000, 2);
 
   const forLoad = (runningW * 1.25) / 1000;
@@ -321,7 +317,7 @@ export interface QuoteLine {
   total: number;
 }
 
-export interface Quote { sizing: Sizing; lines: QuoteLine[]; equipment: number; installation: number; total: number; paybackYears: number | null; mount: MountType; plan: Plan | null }
+export interface Quote { sizing: Sizing; lines: QuoteLine[]; equipment: number; installation: number; total: number; paybackYears: number | null; mount: MountType; plan: Plan | null; notes: string[] }
 
 export const MOUNT_NAME: Record<MountType, string> = {
   flat: "Tilted structure on a flat roof (galvanised steel)",
@@ -381,7 +377,10 @@ export function quote(input: DesignInput, rates: SolarRates = DEFAULT_RATES): Qu
     if (s.pvKw > 25) add({ kind: "nepra", label: "NEPRA one-time fee (systems above 25 kW)", detail: "per kW", qty: s.pvKw, unitPrice: rates.nepraFeePerKwAbove25 });
   }
   const total = lines.reduce((t, l) => t + l.total, 0);
-  return { sizing: s, lines, equipment, installation: total - equipment, total, paybackYears: s.monthlySaving > 0 ? round(total / s.monthlySaving / 12, 1) : null, mount, plan: planFor(total, s.pvKw, rates) };
+  const notes = [...s.notes];
+  const fixed = lines.filter((l) => l.kind === "transport" || l.kind === "net-billing").reduce((t, l) => t + l.total, 0);
+  if (total > 0 && fixed / total > 0.25) notes.push(`Transport${input.type !== "off-grid" ? " and the net billing paperwork" : ""} cost the same at any size (${rs(fixed)}), so they're a big part of a small system's price.`);
+  return { sizing: s, lines, equipment, installation: total - equipment, total, paybackYears: s.monthlySaving > 0 ? round(total / s.monthlySaving / 12, 1) : null, mount, plan: planFor(total, s.pvKw, rates), notes };
 }
 
 /* ---------------------------------------------------------------------------------------------------------- */

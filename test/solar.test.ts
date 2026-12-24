@@ -66,12 +66,20 @@ describe("empty designs", () => {
     expect(missingLoad(DEFAULT_DESIGN)).toBeNull();
   });
 
-  it("says when a small home gets the smallest system", () => {
-    const tiny = { ...DEFAULT_DESIGN, type: "on-grid" as const, appliances: [{ ...preset("led"), qty: 2, dayHours: 0, nightHours: 5, backup: false }] };
-    const s = size(tiny);
-    expect(s.panels).toBe(4);
-    expect(s.notes.join(" ")).toMatch(/smallest system/);
-    expect(size(DEFAULT_DESIGN).notes.join(" ")).not.toMatch(/smallest system/);
+  it("sizes a small home to what it really uses", () => {
+    const washer = { ...DEFAULT_DESIGN, appliances: [{ ...preset("washer"), qty: 1, dayHours: 4, nightHours: 2, backup: false }] };
+    const s = size(washer);
+    expect(s.dailyKwh).toBe(3);
+    expect(s.panels).toBe(2); // 3 units a day in Lahore needs about 0.8 kW
+    expect(s.pvKw).toBe(1.17);
+    expect(s.inverterKw).toBe(1);
+    const oneLight = size({ ...DEFAULT_DESIGN, type: "on-grid", appliances: [{ ...preset("led"), qty: 2, dayHours: 0, nightHours: 5, backup: false }] });
+    expect(oneLight.panels).toBe(1);
+    // more use, bigger system: nothing is stuck at a fixed size
+    const twoWashers = size({ ...washer, appliances: [{ ...washer.appliances[0], qty: 3 }] });
+    expect(twoWashers.panels).toBeGreaterThan(s.panels);
+    expect(quote(washer).notes.join(" ")).toMatch(/cost the same at any size/);
+    expect(quote(DEFAULT_DESIGN).notes.join(" ")).not.toMatch(/cost the same at any size/);
   });
 });
 

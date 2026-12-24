@@ -331,9 +331,9 @@ export function Calculator({ initial, rates }: { initial: DesignInput; rates: So
           <a href="#site" className={`flex items-center gap-2 border-t border-gray-100 px-5 py-3 text-sm font-semibold ${check.verdict === "yes" ? "text-green-700" : check.verdict === "changes" ? "text-amber-700" : "text-red-700"}`}>
             {check.verdict === "yes" ? <CheckCircle2 className="size-4" /> : check.verdict === "changes" ? <AlertTriangle className="size-4" /> : <XCircle className="size-4" />}Roof check: {check.verdict === "yes" ? "fits" : check.verdict === "changes" ? "fits, with changes" : "doesn't fit as designed"}
           </a>
-          {s.notes.length > 0 && (
+          {q.notes.length > 0 && (
             <ul className="space-y-1.5 border-t border-gray-100 bg-amber-50/60 p-4 text-xs text-amber-800">
-              {s.notes.map((n) => <li key={n} className="flex gap-1.5"><Info className="mt-0.5 size-3.5 shrink-0" />{n}</li>)}
+              {q.notes.map((n) => <li key={n} className="flex gap-1.5"><Info className="mt-0.5 size-3.5 shrink-0" />{n}</li>)}
             </ul>
           )}
           <div className="grid gap-2 border-t border-gray-100 p-5">

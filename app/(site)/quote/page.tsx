@@ -151,7 +151,7 @@ export default async function QuotePage({ searchParams }: { searchParams: Promis
         Prices are market rates from {rates.updated} for Tier-1 equipment. Panel output assumes {s.psh} peak sun hours in {design.city} and 20% losses.
         Systems up to 25 kW need no NEPRA licence or fee; your DISCO handles the net billing application. The site survey confirms the final price.
       </p>
-      {s.notes.map((n) => <p key={n} className="mt-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{n}</p>)}
+      {q.notes.map((n) => <p key={n} className="mt-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{n}</p>)}
 
       <section id="survey" className="card mt-10 scroll-mt-24 p-5 md:p-6 print:hidden">
         <h2 className="text-xl font-bold text-gray-900">Book a free site survey</h2>
