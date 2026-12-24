@@ -3,7 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 if [ -f .env ]; then echo ".env already exists, nothing changed."; exit 0; fi
-rand() { LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c "$1"; }
+# Reads a fixed number of random bytes, so nothing in the pipe is cut off early
+rand() { head -c 96 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | cut -c1-"$1"; }
 ADMIN=$(rand 14)
 cat > .env <<ENV
 POSTGRES_PASSWORD=$(rand 24)
