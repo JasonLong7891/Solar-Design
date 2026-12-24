@@ -1,0 +1,57 @@
+# Solar design site
+
+A website for home solar in Pakistan. Customers add their appliances and get a system designed for them: size in kW, panels, inverter, battery, roof space, monthly generation, savings and a full installed price. They can then book a free site survey, and you manage those requests in a small admin.
+
+- **Design my system** (`/design`): pick appliances (fans, lights, fridge, inverter or regular AC, water motor, iron and more), how many, and day and night hours, or enter the units from an electricity bill. Choose the city, on-grid, hybrid or off-grid, and hours of backup for load shedding. The design updates as you type.
+- **Quote** (`/quote`): a full price list with panels, inverter, lithium battery, mounting structure, cables and protection, installation, transport and net billing paperwork, plus monthly savings and payback. It can be printed or saved as a PDF, and the link can be shared.
+- **Free site survey** (`/survey`): saves the customer's details along with the exact design they made.
+- **News & guides** (`/blog`): net billing, NEPRA rules, the solar tax, imports, government schemes, unique projects, new inverters and prices. Each article is a summary with links to its sources.
+- **Admin** (`/admin`): survey requests with status and notes, and the **Prices** page where you set the market rates every quote uses.
+
+## Run it with Docker
+
+You need Docker (Docker Desktop on Windows or Mac).
+
+```bash
+./setup-env.sh            # Windows: .\setup-env.ps1   (creates .env and prints your admin password)
+docker compose up -d --build
+```
+
+Open http://localhost:3002 for the site and http://localhost:3002/admin for the admin. The first build takes a few minutes.
+
+- Quick public link to test on your phone: `docker compose --profile quick up -d`, then `docker compose logs tunnel` and look for the `trycloudflare.com` address.
+- Stop: `docker compose down` (your data is kept).
+- Update after pulling new code: `git pull` then `docker compose up -d --build`.
+
+## Change things
+
+| What | Where |
+|---|---|
+| Business name, phone number, service areas, example city | `lib/site.ts` |
+| Market prices used in quotes | Admin → **Prices** (no code change needed) |
+| Blog posts | `content/posts.ts`: copy a post, give it a new `slug`, put it at the top |
+| Appliance list and typical watts, cities and sun hours | `lib/solar.ts` |
+| Colours and fonts | `app/globals.css` |
+| Admin password | `ADMIN_PASSWORD` in `.env`, then `docker compose up -d` |
+
+After a code change, rebuild with `docker compose up -d --build`.
+
+## How the design is calculated
+
+- Daily energy = watts x how many x hours a day, for every appliance.
+- Panels (kW) = daily energy / (the city's peak sun hours x 0.8 for heat, dust and wiring losses), rounded up to whole panels.
+- Inverter = enough for everything that can run at once plus 25%, and the start-up surge of motors and non-inverter ACs; matched to the panel size for on-grid and hybrid.
+- Battery = appliances kept on during load shedding x backup hours / 0.9 (hybrid); night use (off-grid).
+- Savings = units used at home x your grid price + units exported x the net billing rate.
+
+## Development
+
+```bash
+npm install
+cp .env.example .env      # set POSTGRES_PASSWORD etc.; needs a local PostgreSQL with a "solar" database and user
+npm run db:push           # create the tables
+npm run dev               # http://localhost:3002
+npm test                  # sizing and pricing tests
+```
+
+Built with Next.js, React, Tailwind CSS, Drizzle ORM and PostgreSQL.

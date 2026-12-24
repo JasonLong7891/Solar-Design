@@ -1,0 +1,58 @@
+@import "tailwindcss";
+
+/* Shared design tokens. Visual language follows the Dhoondlai frontend:
+   white canvas, soft gray-50 bands, Inter, yellow 500→600 gradient accents,
+   rounded-xl cards with a thin gray-100 border and a shadow that lifts on hover. */
+@theme {
+  --font-sans: var(--font-inter), "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --color-ink: #111827;
+  --color-ink-2: #374151;
+  --color-mut: #6b7280;
+  --color-line: #e5e7eb;
+  --color-canvas: #f9fafb;
+  /* Brand: Dhoondlai yellow. Use brand for fills, brand-ink for text on white (meets contrast). */
+  --color-brand: #ca8a04;
+  --color-brand-dark: #a16207;
+  --color-brand-ink: #a16207;
+  --color-brand-soft: #fefce8;
+  --color-brand-tint: #fef9c3;
+  /* Installments accent (amber/orange), used next to the yellow brand */
+  --color-pay: #ea580c;
+  --color-ok: #16a34a;
+  --color-warn: #d97706;
+  --color-bad: #dc2626;
+  --color-violet: #7c3aed;
+  --radius-card: 0.875rem;
+}
+@layer base {
+  *, ::after, ::before, ::backdrop, ::file-selector-button { border-color: var(--color-gray-200, currentColor); }
+  html { scroll-behavior: smooth; }
+  body { @apply bg-canvas text-ink antialiased; font-feature-settings: "tnum" 0; }
+  .num { font-variant-numeric: tabular-nums; }
+  ::selection { background: #fde68a; }
+  :focus-visible { outline: 2px solid #eab308; outline-offset: 2px; }
+}
+@utility card { @apply rounded-xl border border-gray-100 bg-white shadow-sm; }
+@utility btn { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-all duration-300 active:scale-[.98] disabled:opacity-50 disabled:pointer-events-none cursor-pointer; }
+@utility btn-primary { @apply btn bg-gradient-to-r from-yellow-500 to-yellow-600 text-white shadow-md hover:from-yellow-600 hover:to-yellow-700 hover:shadow-lg; }
+@utility btn-pay { @apply btn bg-gradient-to-r from-amber-500 to-orange-600 text-white shadow-md hover:from-amber-600 hover:to-orange-700 hover:shadow-lg; }
+@utility btn-dark { @apply btn bg-gray-900 text-white hover:bg-black; }
+@utility btn-ghost { @apply btn border border-gray-200 bg-white text-ink hover:border-yellow-300 hover:bg-yellow-50 hover:text-yellow-700; }
+@utility btn-outline { @apply btn border border-yellow-600 bg-white text-yellow-700 hover:bg-yellow-50; }
+@utility pill { @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold whitespace-nowrap; }
+@utility pill-ok { @apply pill bg-green-50 text-green-700 ring-1 ring-green-600/15; }
+@utility pill-warn { @apply pill bg-amber-50 text-amber-700 ring-1 ring-amber-600/20; }
+@utility pill-bad { @apply pill bg-red-50 text-red-700 ring-1 ring-red-600/15; }
+@utility pill-info { @apply pill bg-yellow-50 text-yellow-700 ring-1 ring-yellow-600/20; }
+@utility pill-neutral { @apply pill bg-gray-100 text-gray-600; }
+@utility pill-pay { @apply pill bg-orange-50 text-orange-700 ring-1 ring-orange-600/15; }
+@utility pill-brand { @apply pill bg-yellow-600 text-white; }
+@utility input { @apply w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-yellow-500 focus:ring-4 focus:ring-yellow-100; }
+@utility label { @apply mb-1 block text-xs font-semibold text-mut; }
+@utility th { @apply px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide text-mut border-b border-line bg-gray-50/60; }
+@utility td { @apply px-3 py-2.5 text-sm border-b border-gray-100 whitespace-nowrap; }
+@utility lift { @apply transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md; }
+@utility skeleton { @apply animate-pulse rounded-md bg-gray-200; }
+@utility text-gradient { @apply bg-gradient-to-r from-yellow-500 to-yellow-600 bg-clip-text text-transparent; }
+@utility icon-chip { @apply grid shrink-0 place-items-center rounded-full bg-yellow-50 text-yellow-600; }
+@keyframes fade-in { from { opacity: 0; transform: scale(.98); } to { opacity: 1; transform: none; } }

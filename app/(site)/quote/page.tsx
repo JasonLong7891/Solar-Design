@@ -1,0 +1,116 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { ArrowLeft, BatteryCharging, Cable, ClipboardCheck, Cpu, FileCheck2, HardHat, LayoutGrid, Landmark, Sun, Truck, Wrench, type LucideIcon } from "lucide-react";
+import type { QuoteLine } from "@/lib/solar";
+import { decodeDesign, quote, rs } from "@/lib/solar";
+import { getRates } from "@/lib/data";
+import { PrintButton } from "@/components/print-button";
+import { SurveyForm } from "@/components/survey-form";
+
+export const metadata: Metadata = { title: "Your solar quote" };
+export const dynamic = "force-dynamic";
+
+const LINE_ICON: Record<QuoteLine["kind"], LucideIcon> = { panels: Sun, inverter: Cpu, battery: BatteryCharging, structure: Wrench, cables: Cable, labour: HardHat, transport: Truck, "net-billing": FileCheck2, nepra: Landmark };
+
+const TYPE_NAME = { "on-grid": "On-grid (net billing)", hybrid: "Hybrid with battery", "off-grid": "Off-grid" } as const;
+
+export default async function QuotePage({ searchParams }: { searchParams: Promise<{ d?: string }> }) {
+  const { d } = await searchParams;
+  const design = decodeDesign(d);
+  if (!design || !d) redirect("/design");
+  const rates = await getRates();
+  const q = quote(design, rates);
+  const s = q.sizing;
+  const today = new Date().toLocaleDateString("en-PK", { day: "numeric", month: "long", year: "numeric" });
+
+  return (
+    <div className="mx-auto max-w-6xl px-4 py-8 md:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
+        <Link href={`/design?d=${d}`} className="inline-flex items-center gap-1.5 text-sm font-semibold text-yellow-700 hover:text-yellow-800"><ArrowLeft className="size-4" />Change my appliances</Link>
+        <PrintButton />
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Solar quote · {today}</p>
+          <h1 className="mt-1 text-3xl font-extrabold tracking-tight text-gray-900 md:text-4xl"><span className="text-gradient">{s.pvKw} kW</span> {TYPE_NAME[design.type].toLowerCase()} system</h1>
+          <p className="mt-1 text-gray-600">For a home in {design.city} using about {s.dailyKwh} units a day ({s.monthlyUnits} a month).</p>
+        </div>
+        <div className="text-right">
+          <p className="text-xs text-gray-500">Estimated total, installed</p>
+          <p className="text-3xl font-extrabold text-gray-900 num">{rs(q.total)}</p>
+        </div>
+      </div>
+
+      <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-4">
+        {([
+          [Sun, "Panels", `${s.panels} x ${s.panelW} W`, `${s.monthlyGeneration} units a month`],
+          [Cpu, "Inverter", `${s.inverterKw} kW`, design.type],
+          [BatteryCharging, "Battery", s.batteryKwh ? `${s.batteryKwh} kWh` : "None", s.batteryKwh ? `${design.backupHours} h backup for ticked appliances` : "add one with a hybrid system"],
+          [LayoutGrid, "Roof space", `${s.roofSqft} sq ft`, "shade-free, facing south is best"],
+        ] as const).map(([Icon, k, v, n]) => (
+          <div key={k} className="card p-4"><p className="flex items-center gap-1.5 text-xs text-gray-500"><Icon className="size-3.5 text-yellow-600" />{k}</p><p className="mt-1 text-lg font-bold text-gray-900 num">{v}</p><p className="text-xs text-gray-500">{n}</p></div>
+        ))}
+      </div>
+
+      <div className="card mt-6 overflow-x-auto">
+        <table className="w-full min-w-[640px]">
+          <thead><tr><th className="th">Item</th><th className="th text-right">Qty</th><th className="th text-right">Unit price</th><th className="th text-right">Total</th></tr></thead>
+          <tbody>
+            {q.lines.map((l, i) => (
+              <tr key={i} className={l.kind === "structure" ? "border-t-2 border-gray-100" : ""}>
+                <td className="td whitespace-normal">
+                  <div className="flex items-center gap-3">
+                    {(() => { const Icon = LINE_ICON[l.kind]; return <span className="icon-chip size-12 rounded-lg"><Icon className="size-5" /></span>; })()}
+                    <div className="min-w-0">
+                      <b className="font-semibold text-gray-900">{l.label}</b>
+                      {l.detail && <p className="text-xs text-gray-500">{l.detail}</p>}
+                    </div>
+                  </div>
+                </td>
+                <td className="td text-right num">{Number.isInteger(l.qty) ? l.qty : `${l.qty} kW`}</td>
+                <td className="td text-right num">{rs(l.unitPrice)}</td>
+                <td className="td text-right font-semibold num">{rs(l.total)}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot className="text-sm">
+            <tr><td className="px-3 pt-4 text-gray-500" colSpan={3}>Equipment</td><td className="px-3 pt-4 text-right font-semibold num">{rs(q.equipment)}</td></tr>
+            <tr><td className="px-3 py-1 text-gray-500" colSpan={3}>Installation and paperwork</td><td className="px-3 py-1 text-right font-semibold num">{rs(q.installation)}</td></tr>
+            <tr><td className="px-3 pb-4 pt-2 text-base font-bold text-gray-900" colSpan={3}>Estimated total</td><td className="px-3 pb-4 pt-2 text-right text-xl font-extrabold num">{rs(q.total)}</td></tr>
+          </tfoot>
+        </table>
+      </div>
+
+      <div className="mt-6 grid gap-4 md:grid-cols-3">
+        <div className="card p-4"><p className="text-xs text-gray-500">Saves about</p><p className="text-xl font-bold text-green-700 num">{rs(s.monthlySaving)} a month</p><p className="text-xs text-gray-500">{s.selfUsedUnits} units used at home x Rs {design.gridPrice}{s.exportedUnits ? ` + ${s.exportedUnits} exported x Rs ${design.buybackPrice}` : ""}</p></div>
+        <div className="card p-4"><p className="text-xs text-gray-500">Pays for itself in</p><p className="text-xl font-bold text-gray-900 num">{q.paybackYears !== null ? `about ${q.paybackYears} years` : "n/a"}</p><p className="text-xs text-gray-500">Panels last 25+ years</p></div>
+        <div className="card p-4"><p className="text-xs text-gray-500">Load it can run at once</p><p className="text-xl font-bold text-gray-900 num">{(s.runningW / 1000).toFixed(1)} kW</p><p className="text-xs text-gray-500">start-up surge up to {(s.surgeW / 1000).toFixed(1)} kW</p></div>
+      </div>
+
+      <div className="mt-6 flex flex-wrap gap-3 print:hidden">
+        <a href="#survey" className="btn-primary"><ClipboardCheck className="size-4" />Book a free site survey</a>
+      </div>
+
+      <details className="card mt-6 p-4 text-sm">
+        <summary className="cursor-pointer font-semibold text-gray-900">The appliances this design is based on</summary>
+        <ul className="mt-3 grid gap-1 text-gray-600 sm:grid-cols-2">
+          {design.appliances.filter((a) => a.qty > 0).map((a, i) => <li key={i}>{a.qty} x {a.name} ({a.watts} W): {a.dayHours} h day, {a.nightHours} h night{a.backup && design.type !== "on-grid" ? ", on backup" : ""}</li>)}
+        </ul>
+      </details>
+
+      <p className="mt-4 text-xs text-gray-500">
+        Prices are market rates from {rates.updated} for Tier-1 equipment. Panel output assumes {s.psh} peak sun hours in {design.city} and 20% losses.
+        Systems up to 25 kW need no NEPRA licence or fee; your DISCO handles the net billing application. The site survey confirms the final price.
+      </p>
+      {s.notes.map((n) => <p key={n} className="mt-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{n}</p>)}
+
+      <section id="survey" className="card mt-10 scroll-mt-24 p-5 md:p-6 print:hidden">
+        <h2 className="text-xl font-bold text-gray-900">Book a free site survey</h2>
+        <p className="mt-1 text-sm text-gray-600">Our engineer checks your roof and wiring, confirms this design and gives you a final price.</p>
+        <div className="mt-5"><SurveyForm design={d} city={design.city} summary={`${s.pvKw} kW ${design.type}, ${s.panels} panels${s.batteryKwh ? `, ${s.batteryKwh} kWh battery` : ""}, estimate ${rs(q.total)}`} /></div>
+      </section>
+    </div>
+  );
+}

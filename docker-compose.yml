@@ -1,0 +1,40 @@
+# Solar design site. Run from this folder:  docker compose up -d --build
+# Then open http://localhost:3002 (site) and http://localhost:3002/admin (survey requests and prices).
+# Quick public test link (no account, random address):  docker compose --profile quick up -d
+name: yoursolar
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: solar
+      POSTGRES_USER: solar
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run the setup-env script first}
+      TZ: Asia/Karachi
+    volumes:
+      - solardata:/var/lib/postgresql/data
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U solar -d solar"], interval: 5s, retries: 30 }
+
+  migrate:
+    build: { context: ., target: tools }
+    environment: { DATABASE_URL: "postgres://solar:${POSTGRES_PASSWORD}@db:5432/solar" }
+    depends_on: { db: { condition: service_healthy } }
+    restart: "no"
+
+  web:
+    build: { context: ., target: runner }
+    restart: unless-stopped
+    env_file: .env
+    environment: { DATABASE_URL: "postgres://solar:${POSTGRES_PASSWORD}@db:5432/solar" }
+    ports: ["3002:3000"]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    profiles: [quick]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate --url http://web:3000
+    depends_on: [web]
+
+volumes:
+  solardata: {}
