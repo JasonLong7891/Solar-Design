@@ -167,6 +167,22 @@ export interface Sizing {
 
 const round = (n: number, d = 1) => Math.round(n * 10 ** d) / 10 ** d;
 
+/** True when there's something to size: at least one appliance with watts, a quantity and some hours. */
+export function hasLoad(input: DesignInput): boolean {
+  return input.appliances.some((a) => a.qty > 0 && a.watts > 0 && Math.max(0, a.dayHours) + Math.max(0, a.nightHours) > 0);
+}
+
+/** Why a design can't be sized yet, or null when it can. */
+export function missingLoad(input: DesignInput): string | null {
+  if (hasLoad(input)) return null;
+  return input.appliances.some((a) => a.qty > 0 && a.watts > 0)
+    ? "Set the day or night hours for your appliances to see your system."
+    : "Add your appliances, or enter the units from your bill, to see your system.";
+}
+
+/** The smallest system we install: 4 panels, or 2 for off-grid. */
+export const MIN_PANELS = { "on-grid": 4, hybrid: 4, "off-grid": 2 } as const;
+
 export function size(input: DesignInput, panelW = DEFAULT_PANEL_W): Sizing {
   const list = input.appliances.filter((a) => a.qty > 0 && a.watts > 0);
   const wh = (a: Appliance, h: number) => a.watts * a.qty * Math.min(24, Math.max(0, h));
@@ -188,7 +204,9 @@ export function size(input: DesignInput, panelW = DEFAULT_PANEL_W): Sizing {
   const need = input.type === "off-grid" ? dayKwh + nightKwh / (BATTERY_DOD * INVERTER_EFF) * 1.0 : dailyKwh;
   const margin = input.type === "off-grid" ? 1.15 : 1;
   const rawKw = (need * margin) / (psh * PERFORMANCE_RATIO);
-  const panels = Math.max(input.type === "off-grid" ? 2 : 4, Math.ceil((rawKw * 1000) / panelW));
+  const minPanels = MIN_PANELS[input.type];
+  const panels = Math.max(minPanels, Math.ceil((rawKw * 1000) / panelW));
+  if (dailyKwh > 0 && Math.ceil((rawKw * 1000) / panelW) < minPanels) notes.push(`Your use is small, so this is our smallest system (${minPanels} panels). It makes more than you use.`);
   const pvKw = round((panels * panelW) / 1000, 2);
 
   const forLoad = (runningW * 1.25) / 1000;

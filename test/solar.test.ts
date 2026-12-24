@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_DESIGN, DEFAULT_RATES, cleanRates, decodeDesign, encodeDesign, preset, quote, size } from "../lib/solar";
+import { DEFAULT_DESIGN, DEFAULT_RATES, cleanRates, decodeDesign, encodeDesign, hasLoad, missingLoad, preset, quote, size } from "../lib/solar";
 
 describe("solar sizing", () => {
   it("sizes the starter home sensibly", () => {
@@ -54,6 +54,26 @@ describe("solar sizing", () => {
 
 import { DEFAULT_SITE, mountFor, nearestCity, parseLocation, planFor } from "../lib/solar";
 import { checkSite } from "../lib/site-check";
+
+describe("empty designs", () => {
+  it("has nothing to size with no appliances or no hours", () => {
+    const none = { ...DEFAULT_DESIGN, appliances: [] };
+    expect(hasLoad(none)).toBe(false);
+    expect(missingLoad(none)).toMatch(/Add your appliances/);
+    const noHours = { ...DEFAULT_DESIGN, appliances: [{ ...preset("fan"), qty: 2, dayHours: 0, nightHours: 0, backup: false }] };
+    expect(hasLoad(noHours)).toBe(false);
+    expect(missingLoad(noHours)).toMatch(/hours/);
+    expect(missingLoad(DEFAULT_DESIGN)).toBeNull();
+  });
+
+  it("says when a small home gets the smallest system", () => {
+    const tiny = { ...DEFAULT_DESIGN, type: "on-grid" as const, appliances: [{ ...preset("led"), qty: 2, dayHours: 0, nightHours: 5, backup: false }] };
+    const s = size(tiny);
+    expect(s.panels).toBe(4);
+    expect(s.notes.join(" ")).toMatch(/smallest system/);
+    expect(size(DEFAULT_DESIGN).notes.join(" ")).not.toMatch(/smallest system/);
+  });
+});
 
 describe("monthly plan", () => {
   it("is offered from 10 kW, 30% down, flat service charge for one year, 12 payments", () => {

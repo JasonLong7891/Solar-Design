@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { decodeDesign, quote } from "@/lib/solar";
+import { decodeDesign, hasLoad, quote } from "@/lib/solar";
 import { checkSite } from "@/lib/site-check";
 import { addRequest, getRates } from "@/lib/data";
 import { keep, type FormState } from "@/lib/form-values";
@@ -29,7 +29,8 @@ export async function requestSurvey(_: SurveyState, form: FormData): Promise<Sur
   const preferredDate = /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= today ? date : null;
 
   const code = text("design", 12_000);
-  const design = decodeDesign(code);
+  const decoded = decodeDesign(code);
+  const design = decoded && hasLoad(decoded) ? decoded : null;
   const q = design ? quote(design, await getRates()) : null;
   const id = await addRequest({
     name, phone, email: email || null, city, address, roofType: ROOFS.includes(roof) ? roof : "",

@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import { CheckCircle2 } from "lucide-react";
-import { decodeDesign, size } from "@/lib/solar";
+import { decodeDesign, hasLoad, size } from "@/lib/solar";
 import { SurveyForm } from "@/components/survey-form";
 
 export const metadata: Metadata = { title: "Book a free site survey", description: "Our engineer checks your roof, shade and wiring, confirms the design and gives you a final price." };
 
 export default async function SurveyPage({ searchParams }: { searchParams: Promise<{ d?: string }> }) {
   const { d } = await searchParams;
-  const design = decodeDesign(d);
+  const decoded = decodeDesign(d);
+  const design = decoded && hasLoad(decoded) ? decoded : null;
   const s = design ? size(design) : null;
   const summary = design && s ? `${s.pvKw} kW ${design.type} system, ${s.panels} panels${s.batteryKwh ? `, ${s.batteryKwh} kWh battery` : ""}` : undefined;
   return (

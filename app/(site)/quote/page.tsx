@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AlertTriangle, ArrowLeft, BatteryCharging, Cable, CalendarClock, CheckCircle2, ClipboardCheck, Cpu, FileCheck2, HardHat, LayoutGrid, Landmark, Sun, Truck, Wrench, XCircle, type LucideIcon } from "lucide-react";
 import type { QuoteLine } from "@/lib/solar";
-import { decodeDesign, quote, rs } from "@/lib/solar";
+import { decodeDesign, missingLoad, quote, rs } from "@/lib/solar";
 import { getRates } from "@/lib/data";
 import { PrintButton } from "@/components/print-button";
 import { SystemPicture } from "@/components/system-picture";
@@ -22,6 +22,15 @@ export default async function QuotePage({ searchParams }: { searchParams: Promis
   const { d } = await searchParams;
   const design = decodeDesign(d);
   if (!design || !d) redirect("/design");
+  const missing = missingLoad(design);
+  if (missing) return (
+    <div className="mx-auto max-w-xl px-4 py-16 text-center md:px-6">
+      <span className="icon-chip mx-auto size-12"><Sun className="size-6" /></span>
+      <h1 className="mt-4 text-2xl font-extrabold tracking-tight text-gray-900">Nothing to quote yet</h1>
+      <p className="mt-2 text-gray-600">{missing}</p>
+      <Link href={`/design?d=${d}`} className="btn-primary mt-6"><ArrowLeft className="size-4" />Back to my design</Link>
+    </div>
+  );
   const rates = await getRates();
   const q = quote(design, rates);
   const s = q.sizing;

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { AlertTriangle, ArrowRight, BatteryCharging, CalendarClock, CheckCircle2, ClipboardCheck, Cpu, Image as ImageIcon, Info, LayoutGrid, LocateFixed, Minus, Network, Plus, Receipt, SlidersHorizontal, Sun, Trash2, XCircle, Zap } from "lucide-react";
-import { APPLIANCE_PRESETS, CITIES, DEFAULT_SITE, encodeDesign, nearestCity, parseLocation, quote, rs, type Appliance, type DesignInput, type SiteInput, type SolarRates, type SystemType } from "@/lib/solar";
+import { APPLIANCE_PRESETS, CITIES, DEFAULT_DESIGN, DEFAULT_SITE, encodeDesign, missingLoad, nearestCity, parseLocation, quote, rs, type Appliance, type DesignInput, type SiteInput, type SolarRates, type SystemType } from "@/lib/solar";
 import { checkSite, type CheckStatus } from "@/lib/site-check";
 import { SystemPicture } from "./system-picture";
 import { WiringDiagram } from "./wiring-diagram";
@@ -37,12 +37,16 @@ export function Calculator({ initial, rates }: { initial: DesignInput; rates: So
   const [dims, setDims] = useState({ l: "", w: "" });
   const [adding, setAdding] = useState("");
   const [units, setUnits] = useState("");
+  const [billError, setBillError] = useState("");
   const [advanced, setAdvanced] = useState(false);
   const q = useMemo(() => quote(d, rates), [d, rates]);
   const s = q.sizing;
   const site = d.site ?? DEFAULT_SITE;
   const check = useMemo(() => checkSite(d, s), [d, s]);
   const code = useMemo(() => encodeDesign(d), [d]);
+  const missing = missingLoad(d);
+  const typicalHome = () => patch({ appliances: DEFAULT_DESIGN.appliances.map((a) => ({ ...a })) });
+  const toBill = () => { const el = document.getElementById("bill-units"); el?.scrollIntoView({ behavior: "smooth", block: "center" }); el?.focus({ preventScroll: true }); };
 
   // Keep the design in the address bar, so refreshing or sharing the page keeps it.
   useEffect(() => {
@@ -82,8 +86,10 @@ export function Calculator({ initial, rates }: { initial: DesignInput; rates: So
     setAdding("");
   };
   const useBill = () => {
-    const n = Number(units);
-    if (!(n > 0)) return;
+    const n = Number(units.replace(/,/g, ""));
+    if (!units.trim() || !(n > 0)) { setBillError("Type the units from your electricity bill first, for example 450."); return; }
+    if (n > 20000) { setBillError("That's more than a home uses. For a factory or business, see our industrial solutions."); return; }
+    setBillError("");
     const watts = Math.round((n * 1000) / 30 / 24);
     patch({ appliances: [{ key: "bill", name: `Average use from bill (${n} units/month)`, watts, qty: 1, dayHours: 11, nightHours: 13, backup: false }] });
   };
@@ -140,6 +146,11 @@ export function Calculator({ initial, rates }: { initial: DesignInput; rates: So
             <p className="text-xs text-gray-500">Day = 7am to 6pm · watts are typical running watts, change them to match yours</p>
           </div>
           {/* Phones: one card per appliance */}
+          {d.appliances.length === 0 && (
+            <div className="mt-4 rounded-xl border border-dashed border-gray-300 p-5 text-center text-sm text-gray-600">
+              No appliances yet. Add them one by one below, enter the units from your bill, or <button type="button" onClick={typicalHome} className="font-semibold text-yellow-700 underline">start with a typical home</button>.
+            </div>
+          )}
           <div className="mt-4 space-y-3 md:hidden">
             {d.appliances.map((a, i) => (
               <div key={`m-${a.key}-${i}`} className="rounded-xl border border-gray-100 p-3">
@@ -183,10 +194,11 @@ export function Calculator({ initial, rates }: { initial: DesignInput; rates: So
             </select>
             <span className="text-xs text-gray-400">or</span>
             <div className="flex items-center gap-2">
-              <input value={units} onChange={(e) => setUnits(e.target.value)} inputMode="numeric" placeholder="Units on your bill" className="input w-40" aria-label="Monthly units from your electricity bill" />
+              <input id="bill-units" value={units} onChange={(e) => { setUnits(e.target.value); setBillError(""); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); useBill(); } }} inputMode="numeric" placeholder="Units on your bill" className="input w-40" aria-label="Monthly units from your electricity bill" aria-invalid={!!billError} aria-describedby={billError ? "bill-error" : undefined} />
               <button type="button" onClick={useBill} className="btn-ghost whitespace-nowrap px-3 py-2"><Receipt className="size-4" />Use my bill</button>
             </div>
           </div>
+          {billError && <p id="bill-error" role="alert" className="mt-2 text-sm text-red-700">{billError}{billError.includes("industrial") && <> <Link href="/industrial" className="font-semibold underline">Industrial solutions</Link></>}</p>}
         </section>
         {/* Step 3 */}
         <section id="site" className="card scroll-mt-24 p-5 md:p-6">
@@ -243,6 +255,9 @@ export function Calculator({ initial, rates }: { initial: DesignInput; rates: So
               </div>
             )}
           </div>
+          {missing ? (
+            <p className="mt-5 rounded-xl border border-gray-200 bg-gray-50 p-4 text-sm text-gray-600"><Info className="mr-1.5 inline size-4 text-gray-400" />The roof check needs a system size. {missing}</p>
+          ) : (
           <div className={`mt-5 rounded-xl border p-4 ${check.verdict === "yes" ? "border-green-200 bg-green-50/60" : check.verdict === "changes" ? "border-amber-200 bg-amber-50/60" : "border-red-200 bg-red-50/60"}`}>
             <p className={`flex items-center gap-2 font-bold ${check.verdict === "yes" ? "text-green-800" : check.verdict === "changes" ? "text-amber-800" : "text-red-800"}`}>
               {check.verdict === "yes" ? <CheckCircle2 className="size-5" /> : check.verdict === "changes" ? <AlertTriangle className="size-5" /> : <XCircle className="size-5" />}{check.headline}
@@ -256,11 +271,28 @@ export function Calculator({ initial, rates }: { initial: DesignInput; rates: So
               <p className="mt-3 text-xs text-gray-600">Tip: remove a few appliance hours, choose a raised structure, or plan for {check.maxPanels} panels.</p>
             )}
           </div>
+          )}
         </section>
       </div>
 
       {/* Results */}
       <aside className="lg:sticky lg:top-24 lg:self-start">
+        {missing ? (
+          <div className="card overflow-hidden">
+            <div className="bg-gradient-to-br from-gray-200 to-gray-300 p-5 text-gray-700">
+              <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Your recommended system</p>
+              <p className="mt-1 text-5xl font-extrabold tracking-tight text-gray-400">- <span className="text-2xl font-bold">kW</span></p>
+            </div>
+            <div className="space-y-3 p-5 text-sm text-gray-600">
+              <p>{missing}</p>
+              <div className="grid gap-2">
+                <button type="button" onClick={typicalHome} className="btn-primary w-full">Start with a typical home</button>
+                <button type="button" onClick={toBill} className="btn-ghost w-full"><Receipt className="size-4" />Enter the units from my bill</button>
+              </div>
+              <p className="text-xs text-gray-500">A typical home: fans, lights, a fridge, a TV, an AC, a water motor and an iron. Change it to match yours.</p>
+            </div>
+          </div>
+        ) : (<>
         <div className="card overflow-hidden">
           <div className="bg-gradient-to-br from-yellow-400 via-amber-500 to-orange-500 p-5 text-white">
             <p className="text-xs font-semibold uppercase tracking-wide text-white/80">Your recommended system</p>
@@ -309,12 +341,18 @@ export function Calculator({ initial, rates }: { initial: DesignInput; rates: So
             <Link href={`/survey?d=${code}`} className="btn-ghost w-full"><ClipboardCheck className="size-4" />Book a free site survey</Link>
           </div>
         </div>
+        <p className="mt-3 px-1 text-xs text-gray-500">Peak load {(s.runningW / 1000).toFixed(1)} kW, start-up surge {(s.surgeW / 1000).toFixed(1)} kW. Estimates until our engineer checks your roof and wiring.</p>
+        </>)}
         {/* Phones: the size and price stay on screen while editing */}
         <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t border-gray-200 bg-white/95 px-4 py-3 shadow-[0_-8px_24px_rgba(0,0,0,.06)] backdrop-blur lg:hidden print:hidden">
-          <div className="min-w-0 flex-1 leading-tight"><b className="text-lg text-gray-900 num">{s.pvKw} kW</b> <span className="text-xs text-gray-500">{d.type}</span><p className="text-sm font-semibold text-gray-700 num">{rs(q.total)}</p></div>
-          <Link href={`/quote?d=${code}`} className="btn-primary px-4 py-2.5">Full quote<ArrowRight className="size-4" /></Link>
+          {missing ? (<>
+            <p className="min-w-0 flex-1 text-sm text-gray-600">Add appliances or your bill units to see your system.</p>
+            <button type="button" onClick={typicalHome} className="btn-primary px-4 py-2.5">Typical home</button>
+          </>) : (<>
+            <div className="min-w-0 flex-1 leading-tight"><b className="text-lg text-gray-900 num">{s.pvKw} kW</b> <span className="text-xs text-gray-500">{d.type}</span><p className="text-sm font-semibold text-gray-700 num">{rs(q.total)}</p></div>
+            <Link href={`/quote?d=${code}`} className="btn-primary px-4 py-2.5">Full quote<ArrowRight className="size-4" /></Link>
+          </>)}
         </div>
-        <p className="mt-3 px-1 text-xs text-gray-500">Peak load {(s.runningW / 1000).toFixed(1)} kW, start-up surge {(s.surgeW / 1000).toFixed(1)} kW. Estimates until our engineer checks your roof and wiring.</p>
       </aside>
     </div>
     <section className="card mt-6 overflow-hidden">
@@ -325,7 +363,7 @@ export function Calculator({ initial, rates }: { initial: DesignInput; rates: So
           <button type="button" onClick={() => setView("wiring")} aria-pressed={view === "wiring"} className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 ${view === "wiring" ? "bg-white text-gray-900 shadow-sm" : "text-gray-600"}`}><Network className="size-4" />How it's connected</button>
         </div>
       </div>
-      <div className="p-3 md:p-5">{view === "picture" ? <SystemPicture design={d} sizing={s} mount={q.mount} /> : <WiringDiagram design={d} sizing={s} />}</div>
+      <div className="p-3 md:p-5">{missing ? <p className="rounded-xl border border-dashed border-gray-300 p-10 text-center text-sm text-gray-500">Your system picture appears here once you add appliances.</p> : view === "picture" ? <SystemPicture design={d} sizing={s} mount={q.mount} /> : <WiringDiagram design={d} sizing={s} />}</div>
       <p className="border-t border-gray-100 px-5 py-3 text-xs text-gray-500">The picture redraws as you change your appliances, system type and roof. A green battery tag marks appliances that keep running during load shedding.<span className="sm:hidden"> Swipe sideways to see all of it.</span></p>
     </section>
     </>
