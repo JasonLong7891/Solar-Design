@@ -21,6 +21,32 @@ async function save(form: FormData) {
   redirect(`/admin?saved=${id}${filter ? `&status=${filter}` : ""}`);
 }
 
+const VERDICT: Record<string, [string, string]> = { yes: ["pill-ok", "Roof check: fits"], changes: ["pill-warn", "Roof check: needs changes"], no: ["pill-bad", "Roof check: doesn't fit"] };
+
+/** The extra details a request carries: roof check, structure, site, monthly plan, company figures. */
+function Facts({ details: d }: { details: Record<string, unknown> }) {
+  const site = (d.site ?? {}) as Record<string, unknown>;
+  const facts: string[] = [];
+  if (typeof site.roof === "string") facts.push(`${site.roof} roof${site.roofSqft ? `, ${site.roofSqft} sq ft` : ""}${site.floors ? `, ${site.floors} storeys` : ""}`);
+  if (site.shade && site.shade !== "none") facts.push(`${site.shade === "some" ? "some" : "heavy"} shade`);
+  if (site.roofInUse) facts.push("roof in use");
+  if (site.floodRisk) facts.push("flood risk");
+  if (site.phase && site.phase !== "unknown") facts.push(`${site.phase} phase`);
+  if (site.sanctionedKw) facts.push(`sanctioned ${site.sanctionedKw} kW`);
+  if (typeof d.mount === "string") facts.push(`${d.mount} structure`);
+  if (d.sanctionedKw) facts.push(`sanctioned ${d.sanctionedKw} kW`);
+  if (d.monthlyUnits) facts.push(`${Number(d.monthlyUnits).toLocaleString("en-PK")} units a month`);
+  const verdict = typeof d.siteCheck === "string" ? VERDICT[d.siteCheck] : undefined;
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+      {verdict && <span className={verdict[0]}>{verdict[1]}</span>}
+      {d.monthly === true && <span className="pill-pay">Wants monthly plan{typeof d.plan === "object" && d.plan && "monthly" in d.plan ? `: ${rs(Number((d.plan as { monthly: number }).monthly))}/month` : typeof d.plan === "number" ? `: ${rs(d.plan)}/month` : ""}</span>}
+      {facts.length > 0 && <span className="text-mut">{facts.join(" · ")}</span>}
+      {typeof site.lat === "number" && typeof site.lng === "number" && <a href={`https://www.google.com/maps?q=${site.lat},${site.lng}`} target="_blank" rel="noreferrer" className="font-semibold text-yellow-700">Map</a>}
+    </div>
+  );
+}
+
 export default async function Requests({ searchParams }: { searchParams: Promise<{ status?: string; saved?: string }> }) {
   const sp = await searchParams;
   const [rows, counts] = await Promise.all([listRequests(sp.status), requestCounts()]);
@@ -41,15 +67,16 @@ export default async function Requests({ searchParams }: { searchParams: Promise
         <div className="space-y-3">
           {rows.map((r) => (
             <div key={r.id} className="card p-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
+              <div className="flex flex-col items-start sm:flex-row sm:items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
                   <p className="text-xs text-mut">SOL-{String(r.id).padStart(5, "0")} · {r.createdAt.toLocaleString("en-PK", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Karachi" })}</p>
-                  <p className="mt-0.5 text-base font-bold">{r.name} <span className={PILL[r.status] ?? "pill-neutral"}>{r.status}</span></p>
+                  <p className="mt-0.5 text-base font-bold">{r.kind === "industrial" && typeof r.details.company === "string" ? `${r.details.company} · ` : ""}{r.name} <span className={PILL[r.status] ?? "pill-neutral"}>{r.status}</span>{r.kind === "industrial" && <span className="pill-pay ml-1">Industrial</span>}</p>
                   <p className="text-sm text-gray-600"><a href={`tel:${r.phone}`} className="inline-flex items-center gap-1 font-medium text-yellow-700"><Phone className="size-3.5" />{r.phone}</a>{r.email ? ` · ${r.email}` : ""} · {r.city}</p>
-                  <p className="text-sm text-gray-600">{r.address}{r.roofType ? ` · ${r.roofType}` : ""}{r.preferredDate ? ` · survey on ${r.preferredDate}` : ""}</p>
+                  <p className="text-sm text-gray-600">{[r.address, r.roofType, r.preferredDate && `survey on ${r.preferredDate}`].filter(Boolean).join(" · ")}</p>
                   {r.message && <p className="mt-1 max-w-2xl text-sm italic text-gray-600">"{r.message}"</p>}
+                  <Facts details={r.details} />
                 </div>
-                <div className="text-right">
+                <div className="shrink-0 sm:text-right">
                   {r.systemKw ? <p className="text-lg font-extrabold">{r.systemKw} kW <span className="text-sm font-semibold text-mut">{r.systemType}</span></p> : <p className="text-sm text-mut">No design attached</p>}
                   {r.batteryKwh && r.batteryKwh !== "0" && <p className="text-sm text-gray-600">{r.batteryKwh} kWh battery</p>}
                   {r.estimate > 0 && <p className="text-sm font-semibold">{rs(r.estimate)}</p>}

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BadgeCheck, Calculator, ClipboardCheck, MapPin, Newspaper, Phone, Wrench } from "lucide-react";
+import { BadgeCheck, Calculator, ClipboardCheck, Factory, MapPin, Newspaper, Phone, Wrench } from "lucide-react";
 import { SITE } from "@/lib/site";
 import { Logo } from "./logo";
 
@@ -7,6 +7,7 @@ export function Header() {
   const nav: [string, string, typeof Calculator][] = [
     ["/design", "Design my system", Calculator],
     ["/#installation", "Installation", Wrench],
+    ["/industrial", "Industrial", Factory],
     ["/blog", "News & guides", Newspaper],
   ];
   return (

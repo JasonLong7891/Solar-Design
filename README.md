@@ -3,10 +3,14 @@
 A website for home solar in Pakistan. Customers add their appliances and get a system designed for them: size in kW, panels, inverter, battery, roof space, monthly generation, savings and a full installed price. They can then book a free site survey, and you manage those requests in a small admin.
 
 - **Design my system** (`/design`): pick appliances (fans, lights, fridge, inverter or regular AC, water motor, iron and more), how many, and day and night hours, or enter the units from an electricity bill. Choose the city, on-grid, hybrid or off-grid, and hours of backup for load shedding. The design updates as you type.
+  - **Your system picture**: a drawing of the house with every panel, the inverter, the battery, the net meter and the customer's own appliances. It redraws as appliances, system type or roof change. A second view shows how it is wired, step by step.
+  - **Roof and location check**: the customer pins their home (GPS, a Google Maps link or coordinates) and describes the roof. The site says whether the system fits, whether it needs a raised structure, and what to sort out first: shade, roof space, an old roof, flooding, sea air, smog or dust, single-phase meters and the sanctioned load limit.
+  - **Monthly payments**: systems of 10 kW or more can pay a down payment and then 12 monthly payments at the interest rate set on the Prices page.
 - **Quote** (`/quote`): a full price list with panels, inverter, lithium battery, mounting structure, cables and protection, installation, transport and net billing paperwork, plus monthly savings and payback. It can be printed or saved as a PDF, and the link can be shared.
-- **Free site survey** (`/survey`): saves the customer's details along with the exact design they made.
+- **Free site survey** (`/survey`): saves the customer's details along with the exact design they made, the roof check result and whether they want monthly payments.
+- **Industrial** (`/industrial`): plants from 25 kW to 1 MW for factories, warehouses, schools, hospitals and farms, with typical sizes, prices and a site assessment form.
 - **News & guides** (`/blog`): net billing, NEPRA rules, the solar tax, imports, government schemes, unique projects, new inverters and prices. Each article is a summary with links to its sources.
-- **Admin** (`/admin`): survey requests with status and notes, and the **Prices** page where you set the market rates every quote uses.
+- **Admin** (`/admin`): survey requests with status and notes, and the **Prices** page where you set the market rates every quote uses: panels, inverters, batteries, structures (flat, raised, tin, sloped, ground), the industrial rate per kW, and the monthly plan's interest rate, down payment and minimum size. Industrial requests are marked Industrial.
 
 ## Run it with Docker
 
@@ -43,6 +47,8 @@ After a code change, rebuild with `docker compose up -d --build`.
 - Inverter = enough for everything that can run at once plus 25%, and the start-up surge of motors and non-inverter ACs; matched to the panel size for on-grid and hybrid.
 - Battery = appliances kept on during load shedding x backup hours / 0.9 (hybrid); night use (off-grid).
 - Savings = units used at home x your grid price + units exported x the net billing rate.
+- Monthly plan = down payment (30% by default), then the rest plus a one-year charge at the set interest rate (12%, the State Bank policy rate in December 2026), split into 12 payments.
+- Roof space = panels x about 32 sq ft. Usable roof is about 80% of a flat roof, 45% of a sloped one and 70% of a tin shed; a raised structure frees more.
 
 ## Development
 

@@ -158,6 +158,23 @@ export default async function Home() {
         </div>
       </section>
 
+      {/* Industrial */}
+      <section className="mx-auto max-w-7xl px-4 py-14 md:px-6">
+        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-gray-900 to-amber-900 p-8 text-white md:p-10">
+          <div className="pointer-events-none absolute -right-16 -top-16 size-64 rounded-full bg-yellow-400/20 blur-3xl" />
+          <div className="relative grid items-center gap-6 md:grid-cols-[1.4fr_1fr]">
+            <div>
+              <p className="pill bg-white/10 text-yellow-300">Commercial and industrial</p>
+              <h2 className="mt-3 text-2xl font-extrabold tracking-tight md:text-3xl">Industrial solar, up to 1 MW</h2>
+              <p className="mt-2 text-gray-300">Factories, warehouses, cold storage, schools, hospitals and farms: rooftop or ground plants from 25 kW to 1 megawatt, with approvals and maintenance included.</p>
+            </div>
+            <div className="flex flex-wrap gap-3 md:justify-end">
+              <Link href="/industrial" className="btn bg-yellow-400 px-5 py-3 text-gray-900 hover:bg-yellow-300">See industrial solutions<ArrowRight className="size-4" /></Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* News */}
       <section className="bg-gray-50/70">
         <div className="mx-auto max-w-7xl px-4 py-14 md:px-6">

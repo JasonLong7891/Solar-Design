@@ -1,23 +1,30 @@
 import type { Metadata } from "next";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { DEFAULT_DESIGN, DEFAULT_RATES, quote, rs, type SolarRates, type SystemType } from "@/lib/solar";
+import { DEFAULT_DESIGN, DEFAULT_RATES, MOUNT_NAME, quote, rs, type MountType, type SolarRates, type SystemType } from "@/lib/solar";
 import { getRates, saveRates } from "@/lib/data";
 import { requireAdmin } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Prices", robots: { index: false } };
 
 const TYPES: SystemType[] = ["on-grid", "hybrid", "off-grid"];
-const FIELDS: [keyof SolarRates, string, string][] = [
+const MOUNTS: MountType[] = ["flat", "raised", "tin", "sloped", "ground"];
+type NumKey = { [K in keyof SolarRates]: SolarRates[K] extends number ? K : never }[keyof SolarRates];
+const PLAN: [NumKey, string, string][] = [
+  ["interestRatePct", "Interest rate, % a year", "The current standard rate, e.g. the SBP policy rate"],
+  ["downPaymentPct", "Down payment, %", ""],
+  ["installmentMinKw", "Monthly plan from (kW)", "Systems this size and up can pay monthly over 12 months"],
+];
+const FIELDS: [NumKey, string, string][] = [
   ["panelPerWatt", "Solar panels, Rs per watt", "Tier-1 N-type, e.g. 45 means a 585 W panel costs Rs 26,325"],
   ["batteryPerKwh", "Lithium battery, Rs per kWh", ""],
   ["batteryModuleKwh", "Battery module size, kWh", "Quotes use whole modules of this size"],
-  ["structurePerPanel", "Mounting structure, Rs per panel", ""],
   ["cablesPerKw", "Cables, breakers, surge protection and earthing, Rs per kW", ""],
   ["labourPerKw", "Installation labour, Rs per kW", ""],
   ["transport", "Transport to site, Rs", ""],
   ["netBilling", "Net billing paperwork and meter, Rs", "On-grid and hybrid only"],
   ["nepraFeePerKwAbove25", "NEPRA fee for systems above 25 kW, Rs per kW", "No fee up to 25 kW"],
+  ["industrialOtherPerKw", "Industrial (25 kW-1 MW): everything except panels, Rs per kW", "Inverters, structure, cabling, protection, labour and engineering"],
 ];
 
 async function save(form: FormData) {
@@ -28,8 +35,9 @@ async function save(form: FormData) {
   if (form.get("reset")) await saveRates(DEFAULT_RATES);
   else await saveRates({
     updated: String(form.get("updated") ?? ""),
-    ...Object.fromEntries(FIELDS.map(([k]) => [k, num(k)])),
+    ...Object.fromEntries([...FIELDS, ...PLAN].map(([k]) => [k, num(k)])),
     inverterBase: per("invBase"), inverterPerKw: per("invKw"),
+    structure: Object.fromEntries(MOUNTS.map((m) => [m, num(`mount-${m}`)])) as Record<MountType, number>,
   } as SolarRates);
   revalidatePath("/", "layout");
   redirect("/admin/prices?saved=1");
@@ -49,6 +57,14 @@ export default async function Prices({ searchParams }: { searchParams: Promise<{
       </div>
       <form action={save} className="card mt-5 space-y-5 p-5">
         <div className="max-w-xs"><label className="label" htmlFor="updated">Prices as of (shown on quotes)</label><input id="updated" name="updated" defaultValue={r.updated} className="input" /></div>
+        <div>
+          <p className="text-sm font-semibold">Monthly payments (12 months)</p>
+          <div className="mt-2 grid gap-4 sm:grid-cols-3">
+            {PLAN.map(([k, label, hint]) => (
+              <div key={k}><label className="label" htmlFor={k}>{label}</label><input id={k} name={k} inputMode="decimal" defaultValue={String(r[k])} className="input" />{hint && <p className="mt-1 text-xs text-mut">{hint}</p>}</div>
+            ))}
+          </div>
+        </div>
         <div className="grid gap-4 sm:grid-cols-2">
           {FIELDS.map(([k, label, hint]) => (
             <div key={k}><label className="label" htmlFor={k}>{label}</label><input id={k} name={k} inputMode="decimal" defaultValue={String(r[k])} className="input" />{hint && <p className="mt-1 text-xs text-mut">{hint}</p>}</div>
@@ -65,6 +81,13 @@ export default async function Prices({ searchParams }: { searchParams: Promise<{
                 <td className="td text-mut">{rs(r.inverterBase[t] + 10 * r.inverterPerKw[t])}</td></tr>
             ))}</tbody>
           </table></div>
+        </div>
+        <div>
+          <p className="text-sm font-semibold">Mounting structure, Rs per panel</p>
+          <p className="text-xs text-mut">The roof check picks the structure; quotes use its price.</p>
+          <div className="mt-2 grid gap-3 sm:grid-cols-2">
+            {MOUNTS.map((m) => <div key={m}><label className="label" htmlFor={`mount-${m}`}>{MOUNT_NAME[m]}</label><input id={`mount-${m}`} name={`mount-${m}`} inputMode="decimal" defaultValue={r.structure[m]} className="input" /></div>)}
+          </div>
         </div>
         <div className="flex flex-wrap gap-3 border-t border-gray-100 pt-4">
           <button className="btn-primary">Save prices</button>

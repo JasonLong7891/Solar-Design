@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeft, BatteryCharging, Cable, ClipboardCheck, Cpu, FileCheck2, HardHat, LayoutGrid, Landmark, Sun, Truck, Wrench, type LucideIcon } from "lucide-react";
+import { AlertTriangle, ArrowLeft, BatteryCharging, Cable, CalendarClock, CheckCircle2, ClipboardCheck, Cpu, FileCheck2, HardHat, LayoutGrid, Landmark, Sun, Truck, Wrench, XCircle, type LucideIcon } from "lucide-react";
 import type { QuoteLine } from "@/lib/solar";
 import { decodeDesign, quote, rs } from "@/lib/solar";
 import { getRates } from "@/lib/data";
 import { PrintButton } from "@/components/print-button";
+import { SystemPicture } from "@/components/system-picture";
+import { WiringDiagram } from "@/components/wiring-diagram";
+import { checkSite } from "@/lib/site-check";
 import { SurveyForm } from "@/components/survey-form";
 
 export const metadata: Metadata = { title: "Your solar quote" };
@@ -22,6 +25,9 @@ export default async function QuotePage({ searchParams }: { searchParams: Promis
   const rates = await getRates();
   const q = quote(design, rates);
   const s = q.sizing;
+  const check = checkSite(design, s);
+  const ICON = { ok: CheckCircle2, warn: AlertTriangle, bad: XCircle };
+  const TONE = { ok: "text-green-600", warn: "text-amber-600", bad: "text-red-600" };
   const today = new Date().toLocaleDateString("en-PK", { day: "numeric", month: "long", year: "numeric" });
 
   return (
@@ -53,6 +59,11 @@ export default async function QuotePage({ searchParams }: { searchParams: Promis
           <div key={k} className="card p-4"><p className="flex items-center gap-1.5 text-xs text-gray-500"><Icon className="size-3.5 text-yellow-600" />{k}</p><p className="mt-1 text-lg font-bold text-gray-900 num">{v}</p><p className="text-xs text-gray-500">{n}</p></div>
         ))}
       </div>
+
+      <section className="card mt-6 overflow-hidden break-inside-avoid">
+        <h2 className="border-b border-gray-100 px-5 py-3 font-bold text-gray-900">Your system</h2>
+        <div className="p-3 md:p-5"><SystemPicture design={design} sizing={s} mount={q.mount} /></div>
+      </section>
 
       <div className="card mt-6 overflow-x-auto">
         <table className="w-full min-w-[640px]">
@@ -89,6 +100,33 @@ export default async function QuotePage({ searchParams }: { searchParams: Promis
         <div className="card p-4"><p className="text-xs text-gray-500">Load it can run at once</p><p className="text-xl font-bold text-gray-900 num">{(s.runningW / 1000).toFixed(1)} kW</p><p className="text-xs text-gray-500">start-up surge up to {(s.surgeW / 1000).toFixed(1)} kW</p></div>
       </div>
 
+      {q.plan && (
+        <section className="card mt-6 break-inside-avoid p-5">
+          <h2 className="flex items-center gap-2 font-bold text-gray-900"><CalendarClock className="size-5 text-yellow-700" />Pay monthly over 1 year</h2>
+          <div className="mt-3 grid gap-3 sm:grid-cols-4">
+            <div><p className="text-xs text-gray-500">Down payment ({q.plan.downPct}%)</p><p className="text-lg font-bold num">{rs(q.plan.down)}</p></div>
+            <div><p className="text-xs text-gray-500">Then 12 payments of</p><p className="text-lg font-bold num">{rs(q.plan.monthly)}</p></div>
+            <div><p className="text-xs text-gray-500">Service charge ({q.plan.ratePct}% a year)</p><p className="text-lg font-bold num">{rs(q.plan.serviceCharge)}</p></div>
+            <div><p className="text-xs text-gray-500">Total you pay</p><p className="text-lg font-bold num">{rs(q.plan.totalPayable)}</p></div>
+          </div>
+          <p className="mt-2 text-xs text-gray-500">A flat service charge on the amount after the down payment, at the current standard rate, spread over 12 equal payments{q.plan.last !== q.plan.monthly ? ` (the last is ${rs(q.plan.last)})` : ""}. Subject to approval.</p>
+        </section>
+      )}
+
+      <section className="card mt-6 break-inside-avoid p-5">
+        <h2 className="font-bold text-gray-900">Roof and location check</h2>
+        <p className={`mt-1 text-sm font-semibold ${check.verdict === "yes" ? "text-green-700" : check.verdict === "changes" ? "text-amber-700" : "text-red-700"}`}>{check.headline}</p>
+        <ul className="mt-3 grid gap-2 md:grid-cols-2">
+          {check.items.map((it) => { const Icon = ICON[it.status]; return <li key={it.title} className="flex gap-2 text-sm"><Icon className={`mt-0.5 size-4 shrink-0 ${TONE[it.status]}`} /><span><b>{it.title}.</b> <span className="text-gray-700">{it.detail}</span></span></li>; })}
+        </ul>
+        {!design.site?.roofSqft && <p className="mt-3 text-xs text-gray-500 print:hidden">Add your roof size and location on the <a href={`/design?d=${d}#site`} className="font-semibold text-yellow-700">design page</a> for a fuller check.</p>}
+      </section>
+
+      <section className="card mt-6 break-inside-avoid overflow-hidden">
+        <h2 className="border-b border-gray-100 px-5 py-3 font-bold text-gray-900">How it's connected</h2>
+        <div className="p-3 md:p-5"><WiringDiagram design={design} sizing={s} /></div>
+      </section>
+
       <div className="mt-6 flex flex-wrap gap-3 print:hidden">
         <a href="#survey" className="btn-primary"><ClipboardCheck className="size-4" />Book a free site survey</a>
       </div>
@@ -109,7 +147,7 @@ export default async function QuotePage({ searchParams }: { searchParams: Promis
       <section id="survey" className="card mt-10 scroll-mt-24 p-5 md:p-6 print:hidden">
         <h2 className="text-xl font-bold text-gray-900">Book a free site survey</h2>
         <p className="mt-1 text-sm text-gray-600">Our engineer checks your roof and wiring, confirms this design and gives you a final price.</p>
-        <div className="mt-5"><SurveyForm design={d} city={design.city} summary={`${s.pvKw} kW ${design.type}, ${s.panels} panels${s.batteryKwh ? `, ${s.batteryKwh} kWh battery` : ""}, estimate ${rs(q.total)}`} /></div>
+        <div className="mt-5"><SurveyForm design={d} city={design.city} planOffered={!!q.plan} summary={`${s.pvKw} kW ${design.type}, ${s.panels} panels${s.batteryKwh ? `, ${s.batteryKwh} kWh battery` : ""}, estimate ${rs(q.total)}`} /></div>
       </section>
     </div>
   );

@@ -51,3 +51,57 @@ describe("solar sizing", () => {
     expect(decodeDesign("not-valid!!")).toBeNull();
   });
 });
+
+import { DEFAULT_SITE, mountFor, nearestCity, parseLocation, planFor } from "../lib/solar";
+import { checkSite } from "../lib/site-check";
+
+describe("monthly plan", () => {
+  it("is offered from 10 kW, 30% down, flat service charge for one year, 12 payments", () => {
+    expect(planFor(1_000_000, 9.9)).toBeNull();
+    const p = planFor(1_000_000, 10)!;
+    expect(p.down).toBe(300_000);
+    expect(p.serviceCharge).toBe(84_000); // 12% of 700,000
+    expect(p.monthly * 11 + p.last).toBe(784_000);
+    expect(p.totalPayable).toBe(1_084_000);
+    expect(p.months).toBe(12);
+  });
+});
+
+describe("site check", () => {
+  const big = { ...DEFAULT_DESIGN, appliances: DEFAULT_DESIGN.appliances.map((a) => ({ ...a, qty: a.qty * 2 })) };
+  it("passes a roomy flat roof and flags a small one", () => {
+    const s = size(DEFAULT_DESIGN);
+    const roomy = checkSite({ ...DEFAULT_DESIGN, site: { ...DEFAULT_SITE, roofSqft: 2000, phase: "three", sanctionedKw: 10 } }, s);
+    expect(roomy.items.find((i) => i.title === "Roof space")?.status).toBe("ok");
+    const small = checkSite({ ...big, site: { ...DEFAULT_SITE, roofSqft: 200 } }, size(big));
+    expect(small.verdict).toBe("no");
+    expect(small.maxPanels).toBeGreaterThan(0);
+  });
+  it("chooses a raised structure when the roof is in use or floods", () => {
+    expect(mountFor({ ...DEFAULT_SITE, roofInUse: true })).toBe("raised");
+    expect(mountFor({ ...DEFAULT_SITE, floodRisk: true })).toBe("raised");
+    expect(mountFor({ ...DEFAULT_SITE, roof: "tin", roofInUse: true })).toBe("tin");
+    expect(mountFor({ ...DEFAULT_SITE, raised: "no", roofInUse: true })).toBe("flat");
+    const q = quote({ ...DEFAULT_DESIGN, site: { ...DEFAULT_SITE, roofInUse: true } });
+    expect(q.mount).toBe("raised");
+    expect(q.lines.find((l) => l.kind === "structure")!.unitPrice).toBe(DEFAULT_RATES.structure.raised);
+  });
+  it("warns about sanctioned load and single phase on the grid", () => {
+    const r = checkSite({ ...DEFAULT_DESIGN, site: { ...DEFAULT_SITE, phase: "single", sanctionedKw: 3 } }, size(DEFAULT_DESIGN));
+    expect(r.items.find((i) => i.title === "Sanctioned load")?.status).toBe("warn");
+    expect(r.items.some((i) => i.title === "Three-phase connection")).toBe(true);
+    const off = checkSite({ ...DEFAULT_DESIGN, type: "off-grid", site: { ...DEFAULT_SITE, phase: "single" } }, size({ ...DEFAULT_DESIGN, type: "off-grid" }));
+    expect(off.items.some((i) => i.title === "Three-phase connection")).toBe(false);
+  });
+  it("reads locations and finds the nearest city", () => {
+    expect(parseLocation("https://www.google.com/maps/place/x/@31.5204,74.3587,15z")).toEqual({ lat: 31.5204, lng: 74.3587 });
+    expect(parseLocation("24.86, 67.01")).toEqual({ lat: 24.86, lng: 67.01 });
+    expect(parseLocation("Gulberg Lahore")).toBeNull();
+    expect(nearestCity(31.52, 74.36).city.name).toBe("Lahore");
+    expect(nearestCity(24.9, 67.1).city.name).toBe("Karachi");
+  });
+  it("keeps the site in the design code", () => {
+    const d = { ...DEFAULT_DESIGN, site: { ...DEFAULT_SITE, area: "DHA Phase 5", lat: 31.47, lng: 74.41, roofSqft: 1200, roofInUse: true } };
+    expect(decodeDesign(encodeDesign(d))?.site).toEqual(d.site);
+  });
+});
